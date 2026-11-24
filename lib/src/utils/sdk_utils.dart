@@ -19,12 +19,49 @@ bool isValidDartSdkPath(String candidatePath) {
       (hasDartBin || hasVersion);
 }
 
+bool _isDartVmExecutable(String executablePath) {
+  if (executablePath.isEmpty) return false;
+  final name = p.basename(executablePath).toLowerCase();
+  return name == (Platform.isWindows ? 'dart.exe' : 'dart');
+}
+
+String? _sdkPathFromDartExecutable(String executablePath) {
+  if (executablePath.isEmpty) return null;
+  String resolved = executablePath;
+  final file = File(executablePath);
+  if (file.existsSync()) {
+    try {
+      resolved = file.resolveSymbolicLinksSync();
+    } on FileSystemException {
+      resolved = executablePath;
+    }
+  }
+
+  final candidateSdk = p.dirname(p.dirname(resolved));
+  if (isValidDartSdkPath(candidateSdk)) {
+    return p.normalize(p.absolute(candidateSdk));
+  }
+
+  // Flutter wrapper (`flutter/bin/dart` -> `flutter/bin/cache/dart-sdk`)
+  final flutterCacheSdk = p.join(
+    candidateSdk,
+    'bin',
+    'cache',
+    'dart-sdk',
+  );
+  if (isValidDartSdkPath(flutterCacheSdk)) {
+    return p.normalize(p.absolute(flutterCacheSdk));
+  }
+
+  return null;
+}
+
 /// Locates the Dart SDK root directory across JIT and AOT (`dart install`,
 /// `dart compile exe`) environments.
 ///
 /// Probes in order:
-/// 1. `DART_ROOT` and `DART_SDK` environment variables
-/// 2. [Platform.resolvedExecutable] parent layout (JIT VM)
+/// 1. [Platform.resolvedExecutable] when running under the JIT `dart` VM
+/// 2. `DART_ROOT` and `DART_SDK` environment variables
 /// 3. `PATH` lookup for `dart` (resolving symlinks and Flutter cache layouts)
 /// 4. `FLUTTER_ROOT/bin/cache/dart-sdk`
 String? findDartSdkPath({
@@ -33,20 +70,21 @@ String? findDartSdkPath({
 }) {
   final env = environment ?? Platform.environment;
 
-  // 1. Explicit SDK environment overrides
-  for (final key in const ['DART_ROOT', 'DART_SDK']) {
-    final value = env[key];
-    if (value != null && value.isNotEmpty && isValidDartSdkPath(value)) {
-      return p.normalize(p.absolute(value));
+  // 1. Active JIT Dart VM executable (authoritative so fvm/Flutter Dart wins
+  // over global DART_SDK environment variables).
+  final exePath = resolvedExecutable ?? Platform.resolvedExecutable;
+  if (_isDartVmExecutable(exePath)) {
+    final exeSdk = _sdkPathFromDartExecutable(exePath);
+    if (exeSdk != null) {
+      return exeSdk;
     }
   }
 
-  // 2. Active JIT Dart VM executable
-  final exePath = resolvedExecutable ?? Platform.resolvedExecutable;
-  if (exePath.isNotEmpty) {
-    final candidate = p.dirname(p.dirname(exePath));
-    if (isValidDartSdkPath(candidate)) {
-      return p.normalize(p.absolute(candidate));
+  // 2. Explicit SDK environment overrides
+  for (final key in const ['DART_ROOT', 'DART_SDK']) {
+    final value = env[key];
+    if (value != null && isValidDartSdkPath(value)) {
+      return p.normalize(p.absolute(value));
     }
   }
 
@@ -55,27 +93,9 @@ String? findDartSdkPath({
     final file = File(candidateExe);
     if (!file.existsSync()) continue;
 
-    String resolved;
-    try {
-      resolved = file.resolveSymbolicLinksSync();
-    } on FileSystemException {
-      resolved = candidateExe;
-    }
-
-    final candidateSdk = p.dirname(p.dirname(resolved));
-    if (isValidDartSdkPath(candidateSdk)) {
-      return p.normalize(p.absolute(candidateSdk));
-    }
-
-    // Flutter wrapper (`flutter/bin/dart` -> `flutter/bin/cache/dart-sdk`)
-    final flutterCacheSdk = p.join(
-      candidateSdk,
-      'bin',
-      'cache',
-      'dart-sdk',
-    );
-    if (isValidDartSdkPath(flutterCacheSdk)) {
-      return p.normalize(p.absolute(flutterCacheSdk));
+    final candidateSdk = _sdkPathFromDartExecutable(candidateExe);
+    if (candidateSdk != null) {
+      return candidateSdk;
     }
   }
 
@@ -96,10 +116,15 @@ String? findDartExecutablePath({
   Map<String, String>? environment,
   String? resolvedExecutable,
 }) {
+  final exePath = resolvedExecutable ?? Platform.resolvedExecutable;
+  if (_isDartVmExecutable(exePath)) {
+    return p.normalize(p.absolute(exePath));
+  }
+
   final env = environment ?? Platform.environment;
   final sdk = findDartSdkPath(
     environment: env,
-    resolvedExecutable: resolvedExecutable,
+    resolvedExecutable: exePath,
   );
   if (sdk != null) {
     final exe = p.join(sdk, 'bin', Platform.isWindows ? 'dart.exe' : 'dart');

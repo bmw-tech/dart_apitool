@@ -33,20 +33,62 @@ void main() {
       expect(isValidDartSdkPath(tempDir.path), isFalse);
     });
 
-    test('prefers DART_ROOT over resolvedExecutable', () {
+    test('prefers active JIT resolvedExecutable over DART_ROOT', () {
       final envSdk = _createFakeSdk(tempDir, 'env_sdk');
       final exeSdk = _createFakeSdk(tempDir, 'exe_sdk');
+      final dartExe = p.join(
+        exeSdk.path,
+        'bin',
+        Platform.isWindows ? 'dart.exe' : 'dart',
+      );
 
       final sdkPath = findDartSdkPath(
         environment: {'DART_ROOT': envSdk.path},
-        resolvedExecutable: p.join(
-          exeSdk.path,
-          'bin',
-          Platform.isWindows ? 'dart.exe' : 'dart',
+        resolvedExecutable: dartExe,
+      );
+
+      expect(sdkPath, equals(p.normalize(p.absolute(exeSdk.path))));
+      expect(
+        findDartExecutablePath(
+          environment: {'DART_ROOT': envSdk.path},
+          resolvedExecutable: dartExe,
         ),
+        equals(p.normalize(p.absolute(dartExe))),
+      );
+    });
+
+    test('uses DART_ROOT over PATH when running as standalone AOT binary', () {
+      final envSdk = _createFakeSdk(tempDir, 'env_sdk');
+      final pathSdk = _createFakeSdk(tempDir, 'path_sdk');
+      final aotBinary = p.join(tempDir.path, 'bundle', 'bin', 'dart-apitool');
+
+      final sdkPath = findDartSdkPath(
+        environment: {
+          'DART_ROOT': envSdk.path,
+          'PATH': p.join(pathSdk.path, 'bin'),
+        },
+        resolvedExecutable: aotBinary,
       );
 
       expect(sdkPath, equals(p.normalize(p.absolute(envSdk.path))));
+    });
+
+    test('returns JIT dev-build dart executable even without SDK layout', () {
+      final devBuildDir = Directory(p.join(tempDir.path, 'out', 'ReleaseX64'))
+        ..createSync(recursive: true);
+      final devDartExe = p.join(
+        devBuildDir.path,
+        Platform.isWindows ? 'dart.exe' : 'dart',
+      );
+      File(devDartExe).writeAsStringSync('');
+
+      expect(
+        findDartExecutablePath(
+          environment: const {},
+          resolvedExecutable: devDartExe,
+        ),
+        equals(p.normalize(p.absolute(devDartExe))),
+      );
     });
 
     test('resolves via resolvedExecutable in JIT mode', () {
