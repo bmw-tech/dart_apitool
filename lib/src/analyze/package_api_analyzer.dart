@@ -23,6 +23,7 @@ import '../model/internal/internal_interface_declaration.dart';
 import '../model/internal/internal_executable_declaration.dart';
 import '../model/internal/internal_field_declaration.dart';
 import '../model/internal/internal_type_usage.dart';
+import '../utils/sdk_utils.dart';
 import 'constraints/android_platform_constraints_helper.dart';
 import 'constraints/ios_platform_contraints_helper.dart';
 import 'dependencies/package_dependencies_helper.dart';
@@ -411,6 +412,7 @@ class PackageApiAnalyzer {
     AnalysisContextCollection collection = AnalysisContextCollection(
       includedPaths: <String>[path],
       resourceProvider: resourceProvider ?? PhysicalResourceProvider.INSTANCE,
+      sdkPath: findDartSdkPath(),
     );
     return collection;
   }

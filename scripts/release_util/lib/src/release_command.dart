@@ -207,6 +207,7 @@ class ReleaseCommand extends Command {
     );
 
     File(pubspecPath).writeAsStringSync(newPubspecContent);
+    _updateVersionFile(newVersionString);
     return currentVersionString;
   }
 
@@ -282,6 +283,16 @@ class ReleaseCommand extends Command {
       'version: $newVersionString',
     );
     File(pubspecPath).writeAsStringSync(newPubspecContent);
+    _updateVersionFile(newVersionString);
+  }
+
+  void _updateVersionFile(String version) {
+    final versionFilePath =
+        path.join(_getApiToolRootPath(), 'lib', 'src', 'utils', 'version.dart');
+    File(versionFilePath).writeAsStringSync(
+      "/// Current version of `dart_apitool`, kept in sync with `pubspec.yaml`.\n"
+      "const String packageVersion = '$version';\n",
+    );
   }
 
   void _addNextVersionToChangelog() {

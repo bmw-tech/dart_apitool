@@ -9,6 +9,7 @@ import 'package:path/path.dart' as path;
 import 'package:package_config/package_config.dart' as package_config;
 
 import '../errors/errors.dart';
+import '../utils/sdk_utils.dart';
 import '../utils/utils.dart';
 
 /// Helper class for interacting with Dart and Flutter
@@ -163,7 +164,11 @@ abstract class DartInteraction {
   }
 
   static String _getDartExecutablePath() {
-    return path.normalize(path.absolute(Platform.resolvedExecutable));
+    final dartExecutable = findDartExecutablePath();
+    if (dartExecutable != null) {
+      return dartExecutable;
+    }
+    return Platform.isWindows ? 'dart.exe' : 'dart';
   }
 
   static Future<String?> _findFlutterExecutablePath() async {
