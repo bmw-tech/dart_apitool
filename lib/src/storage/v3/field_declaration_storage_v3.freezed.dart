@@ -23,6 +23,8 @@ mixin _$FieldDeclarationStorageV3 {
   String get relativePath;
   bool get isReadable;
   bool get isWriteable;
+  @JsonKey(includeIfNull: false)
+  String? get constantValue;
 
   /// Create a copy of FieldDeclarationStorageV3
   /// with the given fields replaced by the non-null parameter values.
@@ -56,7 +58,9 @@ mixin _$FieldDeclarationStorageV3 {
             (identical(other.isReadable, isReadable) ||
                 other.isReadable == isReadable) &&
             (identical(other.isWriteable, isWriteable) ||
-                other.isWriteable == isWriteable));
+                other.isWriteable == isWriteable) &&
+            (identical(other.constantValue, constantValue) ||
+                other.constantValue == constantValue));
   }
 
   @JsonKey(includeFromJson: false, includeToJson: false)
@@ -71,11 +75,12 @@ mixin _$FieldDeclarationStorageV3 {
       const DeepCollectionEquality().hash(entryPoints),
       relativePath,
       isReadable,
-      isWriteable);
+      isWriteable,
+      constantValue);
 
   @override
   String toString() {
-    return 'FieldDeclarationStorageV3(typeName: $typeName, name: $name, isDeprecated: $isDeprecated, isExperimental: $isExperimental, isStatic: $isStatic, entryPoints: $entryPoints, relativePath: $relativePath, isReadable: $isReadable, isWriteable: $isWriteable)';
+    return 'FieldDeclarationStorageV3(typeName: $typeName, name: $name, isDeprecated: $isDeprecated, isExperimental: $isExperimental, isStatic: $isStatic, entryPoints: $entryPoints, relativePath: $relativePath, isReadable: $isReadable, isWriteable: $isWriteable, constantValue: $constantValue)';
   }
 }
 
@@ -94,7 +99,8 @@ abstract mixin class $FieldDeclarationStorageV3CopyWith<$Res> {
       Set<String> entryPoints,
       String relativePath,
       bool isReadable,
-      bool isWriteable});
+      bool isWriteable,
+      @JsonKey(includeIfNull: false) String? constantValue});
 }
 
 /// @nodoc
@@ -119,6 +125,7 @@ class _$FieldDeclarationStorageV3CopyWithImpl<$Res>
     Object? relativePath = null,
     Object? isReadable = null,
     Object? isWriteable = null,
+    Object? constantValue = freezed,
   }) {
     return _then(_self.copyWith(
       typeName: null == typeName
@@ -157,6 +164,10 @@ class _$FieldDeclarationStorageV3CopyWithImpl<$Res>
           ? _self.isWriteable
           : isWriteable // ignore: cast_nullable_to_non_nullable
               as bool,
+      constantValue: freezed == constantValue
+          ? _self.constantValue
+          : constantValue // ignore: cast_nullable_to_non_nullable
+              as String?,
     ));
   }
 }
@@ -261,7 +272,8 @@ extension FieldDeclarationStorageV3Patterns on FieldDeclarationStorageV3 {
             Set<String> entryPoints,
             String relativePath,
             bool isReadable,
-            bool isWriteable)?
+            bool isWriteable,
+            @JsonKey(includeIfNull: false) String? constantValue)?
         $default, {
     required TResult orElse(),
   }) {
@@ -277,7 +289,8 @@ extension FieldDeclarationStorageV3Patterns on FieldDeclarationStorageV3 {
             _that.entryPoints,
             _that.relativePath,
             _that.isReadable,
-            _that.isWriteable);
+            _that.isWriteable,
+            _that.constantValue);
       case _:
         return orElse();
     }
@@ -307,7 +320,8 @@ extension FieldDeclarationStorageV3Patterns on FieldDeclarationStorageV3 {
             Set<String> entryPoints,
             String relativePath,
             bool isReadable,
-            bool isWriteable)
+            bool isWriteable,
+            @JsonKey(includeIfNull: false) String? constantValue)
         $default,
   ) {
     final _that = this;
@@ -322,7 +336,8 @@ extension FieldDeclarationStorageV3Patterns on FieldDeclarationStorageV3 {
             _that.entryPoints,
             _that.relativePath,
             _that.isReadable,
-            _that.isWriteable);
+            _that.isWriteable,
+            _that.constantValue);
     }
   }
 
@@ -349,7 +364,8 @@ extension FieldDeclarationStorageV3Patterns on FieldDeclarationStorageV3 {
             Set<String> entryPoints,
             String relativePath,
             bool isReadable,
-            bool isWriteable)?
+            bool isWriteable,
+            @JsonKey(includeIfNull: false) String? constantValue)?
         $default,
   ) {
     final _that = this;
@@ -364,7 +380,8 @@ extension FieldDeclarationStorageV3Patterns on FieldDeclarationStorageV3 {
             _that.entryPoints,
             _that.relativePath,
             _that.isReadable,
-            _that.isWriteable);
+            _that.isWriteable,
+            _that.constantValue);
       case _:
         return null;
     }
@@ -383,7 +400,8 @@ class _FieldDeclarationStorageV3 extends FieldDeclarationStorageV3 {
       required final Set<String> entryPoints,
       required this.relativePath,
       required this.isReadable,
-      required this.isWriteable})
+      required this.isWriteable,
+      @JsonKey(includeIfNull: false) this.constantValue})
       : _entryPoints = entryPoints,
         super._();
   factory _FieldDeclarationStorageV3.fromJson(Map<String, dynamic> json) =>
@@ -413,6 +431,9 @@ class _FieldDeclarationStorageV3 extends FieldDeclarationStorageV3 {
   final bool isReadable;
   @override
   final bool isWriteable;
+  @override
+  @JsonKey(includeIfNull: false)
+  final String? constantValue;
 
   /// Create a copy of FieldDeclarationStorageV3
   /// with the given fields replaced by the non-null parameter values.
@@ -452,7 +473,9 @@ class _FieldDeclarationStorageV3 extends FieldDeclarationStorageV3 {
             (identical(other.isReadable, isReadable) ||
                 other.isReadable == isReadable) &&
             (identical(other.isWriteable, isWriteable) ||
-                other.isWriteable == isWriteable));
+                other.isWriteable == isWriteable) &&
+            (identical(other.constantValue, constantValue) ||
+                other.constantValue == constantValue));
   }
 
   @JsonKey(includeFromJson: false, includeToJson: false)
@@ -467,11 +490,12 @@ class _FieldDeclarationStorageV3 extends FieldDeclarationStorageV3 {
       const DeepCollectionEquality().hash(_entryPoints),
       relativePath,
       isReadable,
-      isWriteable);
+      isWriteable,
+      constantValue);
 
   @override
   String toString() {
-    return 'FieldDeclarationStorageV3(typeName: $typeName, name: $name, isDeprecated: $isDeprecated, isExperimental: $isExperimental, isStatic: $isStatic, entryPoints: $entryPoints, relativePath: $relativePath, isReadable: $isReadable, isWriteable: $isWriteable)';
+    return 'FieldDeclarationStorageV3(typeName: $typeName, name: $name, isDeprecated: $isDeprecated, isExperimental: $isExperimental, isStatic: $isStatic, entryPoints: $entryPoints, relativePath: $relativePath, isReadable: $isReadable, isWriteable: $isWriteable, constantValue: $constantValue)';
   }
 }
 
@@ -492,7 +516,8 @@ abstract mixin class _$FieldDeclarationStorageV3CopyWith<$Res>
       Set<String> entryPoints,
       String relativePath,
       bool isReadable,
-      bool isWriteable});
+      bool isWriteable,
+      @JsonKey(includeIfNull: false) String? constantValue});
 }
 
 /// @nodoc
@@ -517,6 +542,7 @@ class __$FieldDeclarationStorageV3CopyWithImpl<$Res>
     Object? relativePath = null,
     Object? isReadable = null,
     Object? isWriteable = null,
+    Object? constantValue = freezed,
   }) {
     return _then(_FieldDeclarationStorageV3(
       typeName: null == typeName
@@ -555,6 +581,10 @@ class __$FieldDeclarationStorageV3CopyWithImpl<$Res>
           ? _self.isWriteable
           : isWriteable // ignore: cast_nullable_to_non_nullable
               as bool,
+      constantValue: freezed == constantValue
+          ? _self.constantValue
+          : constantValue // ignore: cast_nullable_to_non_nullable
+              as String?,
     ));
   }
 }

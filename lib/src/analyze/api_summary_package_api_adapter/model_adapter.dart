@@ -950,6 +950,7 @@ final class _ApiSummaryModelAdapter {
               typeName: _renderType(parameter.type),
               typeFullLibraryName: _libraryUriFromType(parameter.type),
               relativePath: relativePath,
+              defaultValue: parameter.defaultValue,
             ),
           )
           .toList(),
