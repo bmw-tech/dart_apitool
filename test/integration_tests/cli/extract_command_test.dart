@@ -211,9 +211,25 @@ void main() {
 
       final missingEntryPoints = jsonReport['missingEntryPoints'] as List;
 
-      // we expect to find elements with missing entry points here
-      expect(missingEntryPoints.length, 1);
-      expect(missingEntryPoints.first['name'], 'ClassB');
+      // we expect to find elements with missing entry points here, including
+      // the ones that are only reachable through another missing element
+      final usagesByName = {
+        for (final missingEntryPoint in missingEntryPoints)
+          missingEntryPoint['name']: missingEntryPoint['usages'],
+      };
+      expect(usagesByName.keys, unorderedEquals(['ClassB', 'ClassD']));
+      // usages name the library and the class of the referring element
+      expect(
+        usagesByName['ClassB'],
+        unorderedEquals([
+          'package_a/types/class_a.dart::ClassA::classB',
+          'package_a/types/class_a.dart::ClassA::getClassB',
+          'package_a/types/class_a.dart::ClassA::new::classB',
+        ]),
+      );
+      expect(usagesByName['ClassD'], [
+        'package_a/types/class_b.dart::ClassB::getClassD',
+      ]);
     }, timeout: integrationTestTimeout);
     test(
       'Can handle ffigen dependency overrides correctly (pub ref)',
