@@ -10,7 +10,6 @@ import 'constraints/android_platform_constraints_helper.dart';
 import 'constraints/ios_platform_contraints_helper.dart';
 import 'dependencies/package_dependencies_helper.dart';
 
-part 'api_summary_package_api_adapter/api_summary_configuration.dart';
 part 'api_summary_package_api_adapter/model_adapter.dart';
 part 'api_summary_package_api_adapter/model_support.dart';
 part 'api_summary_package_api_adapter/type_rendering.dart';
@@ -73,8 +72,10 @@ final class ApiSummaryPackageApiAdapter {
 
     final summary = await api_summary.apiSummary(
       normalizedProjectPath,
-      packageName: pubSpec.name,
-      customizer: const _ReferencedPackageDeclarationsCustomizer(),
+      customizer: const api_summary.ApiSummaryCustomizer(
+        includeReferencedTypes: true,
+        includeImplicitNonPublicMembers: true,
+      ),
     );
 
     final adaptedSummary = _ApiSummaryModelAdapter(

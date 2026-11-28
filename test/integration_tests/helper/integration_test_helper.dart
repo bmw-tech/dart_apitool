@@ -27,21 +27,55 @@ extension PreparedPackageApiAnalyzer on PackageApiAnalyzer {
 Future<void> _preparePackagePath(String packagePath) async {
   final dartToolDirectory = Directory(p.join(packagePath, '.dart_tool'));
   await dartToolDirectory.create(recursive: true);
-  final lockFile = await File(
-    p.join(dartToolDirectory.path, 'package_config.lock'),
-  ).open(mode: FileMode.write);
-
-  try {
-    await lockFile.lock();
+  await _withFixtureLock(dartToolDirectory, () async {
     final packageConfigFile = File(
       p.join(dartToolDirectory.path, 'package_config.json'),
     );
     if (!await packageConfigFile.exists()) {
       await _runFixturePubGet(packagePath);
     }
+  });
+}
+
+/// A lock older than this is considered left over from an aborted run.
+const _staleFixtureLockAge = Duration(minutes: 10);
+
+/// Runs [action] while holding the preparation lock of a fixture.
+///
+/// `dart test` runs test suites as isolates of the same process and
+/// [RandomAccessFile.lock] only excludes other processes, so suites sharing a
+/// fixture could rewrite its pubspec concurrently. Creating the lock file
+/// exclusively is atomic across isolates and processes.
+Future<void> _withFixtureLock(
+  Directory dartToolDirectory,
+  Future<void> Function() action,
+) async {
+  final lockFile = File(p.join(dartToolDirectory.path, 'fixture_prepare.lock'));
+  while (true) {
+    try {
+      await lockFile.create(exclusive: true);
+      break;
+    } on FileSystemException {
+      await _deleteStaleFixtureLock(lockFile);
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    }
+  }
+
+  try {
+    await action();
   } finally {
-    await lockFile.unlock();
-    await lockFile.close();
+    await lockFile.delete();
+  }
+}
+
+Future<void> _deleteStaleFixtureLock(File lockFile) async {
+  try {
+    final lockAge = DateTime.now().difference(await lockFile.lastModified());
+    if (lockAge > _staleFixtureLockAge) {
+      await lockFile.delete();
+    }
+  } on FileSystemException {
+    // the lock got released in the meantime
   }
 }
 

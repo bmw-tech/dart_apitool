@@ -190,7 +190,7 @@ class PackageApiDiffer {
           affectedDeclaration: removedInterface,
           contextTrace: _contextTraceFromStack(context),
           type: ApiChangeType.remove,
-          isExperimental: isExperimental,
+          isExperimental: removedInterface.isExperimental || isExperimental,
           changeDescription: 'Interface "${removedInterface.name}" removed',
         ),
       );
@@ -337,7 +337,7 @@ class PackageApiDiffer {
           affectedDeclaration: removedExecutable,
           contextTrace: _contextTraceFromStack(context),
           type: ApiChangeType.remove,
-          isExperimental: isExperimental,
+          isExperimental: removedExecutable.isExperimental || isExperimental,
           changeDescription:
               '${_getExecutableTypeName(removedExecutable.type, context.isNotEmpty)} "${removedExecutable.name}" removed',
         ),
@@ -966,7 +966,7 @@ class PackageApiDiffer {
           affectedDeclaration: removedField,
           contextTrace: _contextTraceFromStack(context),
           type: ApiChangeType.remove,
-          isExperimental: isExperimental,
+          isExperimental: removedField.isExperimental || isExperimental,
           changeDescription: 'Field "${removedField.name}" removed',
         ),
       );

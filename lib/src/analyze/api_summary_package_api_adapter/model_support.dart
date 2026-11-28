@@ -14,6 +14,15 @@ extension on api_summary.ApiDeclaration {
   }
 }
 
+extension on api_summary.ApiLibrary {
+  /// Whether the library itself is annotated (`@experimental library;`).
+  bool get isExperimental =>
+      facets.whereType<api_summary.MetaContractFacet>().any(
+        (facet) =>
+            facet.contracts.contains(api_summary.MetaContract.experimental),
+      );
+}
+
 final class _AdaptedApiSummary {
   final List<InterfaceDeclaration> interfaceDeclarations;
   final List<ExecutableDeclaration> executableDeclarations;

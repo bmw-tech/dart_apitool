@@ -24,8 +24,21 @@ String _renderType(api_summary.ApiType type) {
       :final parameters,
       :final isNullable,
     ) =>
-      '${_renderType(returnType)} Function${typeParameters.isEmpty ? '' : '<${typeParameters.keys.join(', ')}>'}(${_renderParameters(parameters, includeNames: false)})${isNullable ? '?' : ''}',
+      '${_renderType(returnType)} Function${_renderTypeParameters(typeParameters)}(${_renderParameters(parameters, includeNames: false)})${isNullable ? '?' : ''}',
   };
+}
+
+String _renderTypeParameters(Map<String, api_summary.ApiType?> typeParameters) {
+  if (typeParameters.isEmpty) {
+    return '';
+  }
+  final rendered = typeParameters.entries.map((entry) {
+    final bound = entry.value;
+    return bound == null
+        ? entry.key
+        : '${entry.key} extends ${_renderType(bound)}';
+  });
+  return '<${rendered.join(', ')}>';
 }
 
 String _renderParameters(
@@ -36,7 +49,9 @@ String _renderParameters(
   final optionalPositional = <String>[];
   final named = <String>[];
   for (final parameter in parameters) {
-    final rendered = includeNames
+    final includeParameterName =
+        (includeNames || parameter.isNamed) && parameter.name.isNotEmpty;
+    final rendered = includeParameterName
         ? '${_renderType(parameter.type)} ${parameter.name}'
         : _renderType(parameter.type);
     if (parameter.isNamed) {

@@ -22,6 +22,21 @@ final class _ApiSummaryModelAdapter {
     final rootTypeAliasTargets = <_DeclarationKey, api_summary.ApiType>{};
     final hasSinglePublicEntrypoint =
         summary.libraries.where(_isConsideredEntrypointLibrary).length == 1;
+    final experimentalEntryPoints = {
+      for (final library in summary.libraries.where(
+        (library) => library.isExperimental,
+      ))
+        ..._entryPointsForLibrary(
+          library,
+          hasSinglePublicEntrypoint: hasSinglePublicEntrypoint,
+        ),
+    };
+    // Declarations only reachable through `@experimental` entry points are
+    // experimental, even if they are not annotated themselves.
+    bool isExperimentalOnly(Set<String>? entryPoints) =>
+        entryPoints != null &&
+        entryPoints.isNotEmpty &&
+        entryPoints.every(experimentalEntryPoints.contains);
 
     for (final library in summary.libraries) {
       for (final declaration in [
@@ -378,26 +393,42 @@ final class _ApiSummaryModelAdapter {
         });
 
     return _AdaptedApiSummary(
-      interfaceDeclarations: filteredInterfaceEntries
-          .map(
-            (entry) => entry.value.toInterfaceDeclaration(
-              typeUsagesByDeclaration[entry.key] ?? const {},
-            ),
-          )
-          .toList(),
+      interfaceDeclarations: filteredInterfaceEntries.map((entry) {
+        final declaration = entry.value.toInterfaceDeclaration(
+          typeUsagesByDeclaration[entry.key] ?? const {},
+        );
+        return isExperimentalOnly(declaration.entryPoints)
+            ? declaration.copyWith(isExperimental: true)
+            : declaration;
+      }).toList(),
       executableDeclarations: rootExecutables.values
           .where(
             (declaration) => (declaration.entryPoints ?? const {}).isNotEmpty,
+          )
+          .map(
+            (declaration) => isExperimentalOnly(declaration.entryPoints)
+                ? declaration.copyWith(isExperimental: true)
+                : declaration,
           )
           .toList(),
       fieldDeclarations: rootFields
           .where(
             (declaration) => (declaration.entryPoints ?? const {}).isNotEmpty,
           )
+          .map(
+            (declaration) => isExperimentalOnly(declaration.entryPoints)
+                ? declaration.copyWith(isExperimental: true)
+                : declaration,
+          )
           .toList(),
       typeAliasDeclarations: rootTypeAliases.values
           .where(
             (declaration) => (declaration.entryPoints ?? const {}).isNotEmpty,
+          )
+          .map(
+            (declaration) => isExperimentalOnly(declaration.entryPoints)
+                ? declaration.copyWith(isExperimental: true)
+                : declaration,
           )
           .toList(),
       typeHierarchy: typeHierarchy,
