@@ -255,9 +255,12 @@ final class _ApiSummaryModelAdapter {
 
     // Type usages are a dart_apitool concept, so they are reconstructed from
     // the already summarized signatures instead of asking analyzer again.
-    for (final draft in interfaceDraftsWithAliasEntrypoints.values.where(
-      (draft) => draft.entryPoints.isNotEmpty,
-    )) {
+    final draftsWithRecordedUsages = <_DeclarationKey>{};
+    void recordDraftTypeUsages(_DeclarationKey key, _InterfaceDraft draft) {
+      if (!draftsWithRecordedUsages.add(key)) {
+        return;
+      }
+      final draftName = _qualifiedElementName(draft.libraryUri, [draft.name]);
       for (final baseType in draft.baseTypes) {
         _recordTypeUsage(
           apiType: baseType,
@@ -265,7 +268,7 @@ final class _ApiSummaryModelAdapter {
           interfaceDrafts: interfaceDraftsWithAliasEntrypoints,
           typeUsagesByDeclaration: typeUsagesByDeclaration,
           kind: TypeUsageKind.hierarchy,
-          referringElementName: draft.name,
+          referringElementName: draftName,
           referringLibraryUri: draft.libraryUri,
         );
       }
@@ -275,7 +278,10 @@ final class _ApiSummaryModelAdapter {
           localDeclarationsByName: localDeclarationsByName,
           interfaceDrafts: interfaceDraftsWithAliasEntrypoints,
           typeUsagesByDeclaration: typeUsagesByDeclaration,
-          referringElementName: executable.referringElementName,
+          referringElementName: _qualifiedElementName(draft.libraryUri, [
+            draft.name,
+            _fieldNameForExecutable(executable.referringElementName),
+          ]),
           isVisibleForTesting: executable.isVisibleForTesting,
           referringLibraryUri: draft.libraryUri,
         );
@@ -287,10 +293,16 @@ final class _ApiSummaryModelAdapter {
           interfaceDrafts: interfaceDraftsWithAliasEntrypoints,
           typeUsagesByDeclaration: typeUsagesByDeclaration,
           kind: TypeUsageKind.hierarchy,
-          referringElementName: draft.name,
+          referringElementName: draftName,
           referringLibraryUri: draft.libraryUri,
         );
       }
+    }
+
+    for (final entry in interfaceDraftsWithAliasEntrypoints.entries.where(
+      (entry) => entry.value.entryPoints.isNotEmpty,
+    )) {
+      recordDraftTypeUsages(entry.key, entry.value);
     }
 
     for (final executable in rootExecutables.values.where(
@@ -317,7 +329,10 @@ final class _ApiSummaryModelAdapter {
         interfaceDrafts: interfaceDraftsWithAliasEntrypoints,
         typeUsagesByDeclaration: typeUsagesByDeclaration,
         kind: TypeUsageKind.output,
-        referringElementName: field.name,
+        referringElementName: _qualifiedElementName(
+          _packageLibraryUri(field.relativePath),
+          [field.name],
+        ),
         referringLibraryUri: _packageLibraryUri(field.relativePath),
       );
       if (field.isWriteable) {
@@ -328,7 +343,10 @@ final class _ApiSummaryModelAdapter {
           interfaceDrafts: interfaceDraftsWithAliasEntrypoints,
           typeUsagesByDeclaration: typeUsagesByDeclaration,
           kind: TypeUsageKind.input,
-          referringElementName: field.name,
+          referringElementName: _qualifiedElementName(
+            _packageLibraryUri(field.relativePath),
+            [field.name],
+          ),
           referringLibraryUri: _packageLibraryUri(field.relativePath),
         );
       }
@@ -347,7 +365,10 @@ final class _ApiSummaryModelAdapter {
         interfaceDrafts: interfaceDraftsWithAliasEntrypoints,
         typeUsagesByDeclaration: typeUsagesByDeclaration,
         kind: TypeUsageKind.hierarchy,
-        referringElementName: typeAlias.name,
+        referringElementName: _qualifiedElementName(
+          _packageLibraryUri(typeAlias.relativePath),
+          [typeAlias.name],
+        ),
         referringLibraryUri: _packageLibraryUri(typeAlias.relativePath),
       );
     }
@@ -360,6 +381,13 @@ final class _ApiSummaryModelAdapter {
       for (final entry in interfaceDraftsWithAliasEntrypoints.entries) {
         final usages =
             typeUsagesByDeclaration[entry.key] ?? const <TypeUsage>{};
+        // A hidden interface that is part of a public signature exposes the
+        // types of its own members as well.
+        if (!draftsWithRecordedUsages.contains(entry.key) &&
+            usages.any((usage) => usage.kind != TypeUsageKind.hierarchy)) {
+          recordDraftTypeUsages(entry.key, entry.value);
+          propagatedInputToBaseTypes = true;
+        }
         if (!usages.any((usage) => usage.kind == TypeUsageKind.input)) {
           continue;
         }
@@ -371,7 +399,10 @@ final class _ApiSummaryModelAdapter {
             interfaceDrafts: interfaceDraftsWithAliasEntrypoints,
             typeUsagesByDeclaration: typeUsagesByDeclaration,
             kind: TypeUsageKind.input,
-            referringElementName: entry.value.name,
+            referringElementName: _qualifiedElementName(
+              entry.value.libraryUri,
+              [entry.value.name],
+            ),
             referringLibraryUri: entry.value.libraryUri,
           );
         }
@@ -956,6 +987,8 @@ final class _ApiSummaryModelAdapter {
         referringLibraryUri: referringLibraryUri,
       );
     }
+    // Getters and setters are reported as the field they represent.
+    final isField = _isFieldLikeExecutable(declaration.kind);
     for (final parameter in declaration.parameters) {
       _recordTypeUsage(
         apiType: parameter.type,
@@ -963,20 +996,25 @@ final class _ApiSummaryModelAdapter {
         interfaceDrafts: interfaceDrafts,
         typeUsagesByDeclaration: typeUsagesByDeclaration,
         kind: TypeUsageKind.input,
-        referringElementName: referringElementName,
+        referringElementName: isField || parameter.name.isEmpty
+            ? referringElementName
+            : '$referringElementName::${parameter.name}',
         isVisibleForTesting: isVisibleForTesting,
         referringLibraryUri: referringLibraryUri,
       );
     }
-    for (final typeParameterBound
-        in declaration.typeParameters.values.whereType<api_summary.ApiType>()) {
+    for (final typeParameter in declaration.typeParameters.entries) {
+      final typeParameterBound = typeParameter.value;
+      if (typeParameterBound == null) {
+        continue;
+      }
       _recordTypeUsage(
         apiType: typeParameterBound,
         localDeclarationsByName: localDeclarationsByName,
         interfaceDrafts: interfaceDrafts,
         typeUsagesByDeclaration: typeUsagesByDeclaration,
         kind: TypeUsageKind.hierarchy,
-        referringElementName: referringElementName,
+        referringElementName: '$referringElementName::${typeParameter.key}',
         isVisibleForTesting: isVisibleForTesting,
         referringLibraryUri: referringLibraryUri,
       );
@@ -990,6 +1028,9 @@ final class _ApiSummaryModelAdapter {
     required Map<_DeclarationKey, Set<TypeUsage>> typeUsagesByDeclaration,
     required String referringLibraryUri,
   }) {
+    final referringElementName = _qualifiedElementName(referringLibraryUri, [
+      declaration.name,
+    ]);
     _recordTypeUsageByName(
       typeName: declaration.returnTypeName,
       typeFullLibraryName: declaration.returnTypeFullLibraryName,
@@ -997,7 +1038,7 @@ final class _ApiSummaryModelAdapter {
       interfaceDrafts: interfaceDrafts,
       typeUsagesByDeclaration: typeUsagesByDeclaration,
       kind: TypeUsageKind.output,
-      referringElementName: declaration.name,
+      referringElementName: referringElementName,
       referringLibraryUri: referringLibraryUri,
     );
     for (final parameter in declaration.parameters) {
@@ -1008,7 +1049,9 @@ final class _ApiSummaryModelAdapter {
         interfaceDrafts: interfaceDrafts,
         typeUsagesByDeclaration: typeUsagesByDeclaration,
         kind: TypeUsageKind.input,
-        referringElementName: declaration.name,
+        referringElementName: parameter.name.isEmpty
+            ? referringElementName
+            : '$referringElementName::${parameter.name}',
         referringLibraryUri: referringLibraryUri,
       );
     }
@@ -1241,6 +1284,27 @@ final class _ApiSummaryModelAdapter {
 
   String _packageLibraryUri(String relativePath) {
     return 'package:$packageName/$relativePath';
+  }
+
+  /// Returns the name a type usage is reported with: the library the
+  /// referring element is declared in, followed by the [names] leading to it
+  /// (e.g. `my_library.dart::MyClass::myMethod`).
+  String _qualifiedElementName(String libraryUri, List<String> names) {
+    final uri = Uri.tryParse(libraryUri);
+    var libraryName = libraryUri;
+    if (uri != null) {
+      // Only the part of the library path below `lib` (file URIs) or `src`
+      // (package URIs) is relevant for locating the element.
+      final segments = [...uri.pathSegments];
+      final rootIndex = segments.lastIndexOf(
+        uri.isScheme('file') ? 'lib' : 'src',
+      );
+      if (rootIndex >= 0) {
+        segments.removeRange(0, rootIndex + 1);
+      }
+      libraryName = segments.join('/');
+    }
+    return [libraryName, ...names].where((part) => part.isNotEmpty).join('::');
   }
 
   String _relativePathFromLibraryUri(String libraryUri) {
