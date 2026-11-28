@@ -1,0 +1,3 @@
+class StableClass {
+  void doSomething() {}
+}

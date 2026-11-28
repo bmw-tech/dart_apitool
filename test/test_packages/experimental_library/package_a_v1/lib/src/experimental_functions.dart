@@ -1,0 +1,3 @@
+void keptExperimentalFunction() {}
+
+void removedExperimentalFunction() {}
