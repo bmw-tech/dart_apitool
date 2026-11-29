@@ -119,13 +119,18 @@ abstract class DartInteraction {
     }
     final packageConfigContent = await packageConfigFile.readAsString();
     final packageConfigJson = jsonDecode(packageConfigContent);
+    // A package that already lives within [toPackage] stays where it is.
+    final isCopied = !path.isWithin(toPackage, fromPackage);
     for (final packageEntry in packageConfigJson['packages']) {
-      final rootUri = Uri.parse(packageEntry['rootUri']);
-      if (rootUri.isScheme('file')) {
-        final rootPath = rootUri.toFilePath();
-        if (path.equals(fromPackage, rootPath)) {
-          packageEntry['rootUri'] = Uri.file(toPackage).toString();
-        }
+      // `savePackageConfig` writes roots that share a parent directory with
+      // [toPackage] as relative URIs, so resolve them before comparing.
+      final rootUri = packageConfigFile.absolute.uri.resolve(
+        packageEntry['rootUri'],
+      );
+      if (isCopied &&
+          rootUri.isScheme('file') &&
+          path.equals(fromPackage, rootUri.toFilePath())) {
+        packageEntry['rootUri'] = Uri.file(toPackage).toString();
       }
       if (packageNameReplacementInfo != null) {
         // adapt rootUri of root package
