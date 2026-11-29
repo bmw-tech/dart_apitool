@@ -13,3 +13,12 @@ abstract class Shape implements _Named {
 }
 
 abstract class Square extends Shape {}
+
+abstract class Executor {
+  void execute();
+}
+
+/// Passed into the API, so consumers may implement it.
+abstract class Database implements Executor {}
+
+void close(Database database) {}

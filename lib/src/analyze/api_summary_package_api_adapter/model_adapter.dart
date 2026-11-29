@@ -428,67 +428,24 @@ final class _ApiSummaryModelAdapter {
       );
     }
 
-    // Existing diff semantics treat an input-position type as accepting any of
-    // its base types too. Keep propagating that through the summarized hierarchy.
-    // Usages a type only has because one of its subtypes is an input.
-    final usagesViaSubtypes = <_DeclarationKey, Set<TypeUsage>>{};
-    // An interface is not part of a signature just because one of its
-    // subtypes is.
+    // An interface is part of a signature if it isn't only used as a base
+    // type.
     bool isPartOfSignature(MapEntry<_DeclarationKey, _InterfaceDraft> entry) {
       final usages = typeUsagesByDeclaration[entry.key] ?? const <TypeUsage>{};
-      return usages
-          .difference(usagesViaSubtypes[entry.key] ?? const {})
-          .any((usage) => usage.kind != TypeUsageKind.hierarchy);
+      return usages.any((usage) => usage.kind != TypeUsageKind.hierarchy);
     }
 
-    var propagatedInputToBaseTypes = true;
-    while (propagatedInputToBaseTypes) {
-      propagatedInputToBaseTypes = false;
+    // A hidden interface that is part of a public signature exposes the types
+    // of its own members as well.
+    var recordedHiddenInterface = true;
+    while (recordedHiddenInterface) {
+      recordedHiddenInterface = false;
       for (final entry in interfaceDraftsWithAliasEntrypoints.entries) {
-        final usages =
-            typeUsagesByDeclaration[entry.key] ?? const <TypeUsage>{};
-        // A hidden interface that is part of a public signature exposes the
-        // types of its own members as well.
         if (!draftsWithRecordedUsages.contains(entry.key) &&
             isPartOfSignature(entry)) {
           recordDraftTypeUsages(entry.key, entry.value);
-          propagatedInputToBaseTypes = true;
+          recordedHiddenInterface = true;
         }
-        if (!usages.any((usage) => usage.kind == TypeUsageKind.input)) {
-          continue;
-        }
-        final usageCountBefore = _typeUsageCount(typeUsagesByDeclaration);
-        final baseTypeUsages = <_DeclarationKey, Set<TypeUsage>>{};
-        for (final baseType in entry.value.baseTypes) {
-          // Only the base type itself accepts the input, not its type
-          // arguments.
-          _recordTypeUsageByName(
-            typeName: _renderType(baseType),
-            typeFullLibraryName: _libraryUriFromType(baseType),
-            localDeclarationsByName: localDeclarationsByName,
-            interfaceDrafts: interfaceDraftsWithAliasEntrypoints,
-            typeUsagesByDeclaration: baseTypeUsages,
-            kind: TypeUsageKind.input,
-            referringElementName: _qualifiedElementName(
-              entry.value.libraryUri,
-              [entry.value.name],
-            ),
-            referringLibraryUri: entry.value.libraryUri,
-          );
-        }
-        for (final MapEntry(:key, :value) in baseTypeUsages.entries) {
-          final knownUsages = typeUsagesByDeclaration.putIfAbsent(
-            key,
-            () => <TypeUsage>{},
-          );
-          usagesViaSubtypes
-              .putIfAbsent(key, () => <TypeUsage>{})
-              .addAll(value.difference(knownUsages));
-          knownUsages.addAll(value);
-        }
-        propagatedInputToBaseTypes =
-            propagatedInputToBaseTypes ||
-            _typeUsageCount(typeUsagesByDeclaration) > usageCountBefore;
       }
     }
 
@@ -541,15 +498,6 @@ final class _ApiSummaryModelAdapter {
           )
           .toList(),
       typeHierarchy: typeHierarchy,
-    );
-  }
-
-  int _typeUsageCount(
-    Map<_DeclarationKey, Set<TypeUsage>> typeUsagesByDeclaration,
-  ) {
-    return typeUsagesByDeclaration.values.fold<int>(
-      0,
-      (sum, usages) => sum + usages.length,
     );
   }
 
@@ -1356,6 +1304,11 @@ final class _ApiSummaryModelAdapter {
       if (interfaceDrafts.containsKey(candidate)) {
         return candidate;
       }
+      // A type of another package, like `Duration` of `dart:core`, is never a
+      // local declaration of the same name.
+      if (!_isOwnLibrary(normalizedLibraryUri)) {
+        return null;
+      }
     }
     final candidates = localDeclarationsByName[bareTypeName];
     if (candidates == null || candidates.length != 1) {
@@ -1420,6 +1373,16 @@ final class _ApiSummaryModelAdapter {
           ownerLibraryUri: ownerLibraryUri,
         ),
     ];
+  }
+
+  bool _isOwnLibrary(String libraryUri) {
+    if (libraryUri.startsWith('package:$packageName/')) {
+      return true;
+    }
+    final uri = Uri.tryParse(libraryUri);
+    return uri != null &&
+        uri.isScheme('file') &&
+        path.isWithin(packagePath, uri.toFilePath());
   }
 
   String _packageLibraryUri(String relativePath) {

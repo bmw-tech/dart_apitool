@@ -55,16 +55,21 @@ void main() {
       );
     });
 
-    test('removing a member from a private interface is breaking', () {
+    String describe(ApiChange change) =>
+        '${change.contextTrace.whereType<InterfaceDeclaration>().last.name}: '
+        '${change.changeDescription}${change.isBreaking ? ' (breaking)' : ''}';
+
+    test('changes of base types are reported for the subtypes', () {
       final diffResult = PackageApiDiffer().diff(oldApi: apiV1, newApi: apiV2);
-      // once for `Shape` and once for `Square`
-      expect(diffResult.apiChanges.map((change) => change.changeDescription), [
-        'Method "rename" removed',
-        'Method "rename" removed',
-      ]);
       expect(
-        diffResult.apiChanges.every((change) => change.isBreaking),
-        isTrue,
+        diffResult.apiChanges.map(describe),
+        unorderedEquals([
+          'Shape: Method "rename" removed (breaking)',
+          'Square: Method "rename" removed (breaking)',
+          // only consumers implementing `Database` need to add the method
+          'Database: Method "query" added (required) (breaking)',
+          'Executor: Method "query" added',
+        ]),
       );
     });
   });

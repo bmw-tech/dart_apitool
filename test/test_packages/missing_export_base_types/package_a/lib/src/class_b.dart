@@ -1,3 +1,5 @@
+import 'duration.dart' as local;
+
 /// Not exported and only reachable as a base type of [ClassB].
 class ClassC {
   ClassE? get classE => null;
@@ -21,4 +23,6 @@ abstract class _PrivateBase implements ClassC {
 }
 
 /// Not exported.
-class ClassB extends _PrivateBase {}
+class ClassB extends _PrivateBase {
+  local.Duration? localDuration;
+}

@@ -265,7 +265,7 @@ void main() {
       // `_Options` is the type of a parameter
       expect(
         usagesByName.keys,
-        unorderedEquals(['ClassB', 'ClassD', 'ClassE', '_Options']),
+        unorderedEquals(['ClassB', 'ClassD', 'ClassE', 'Duration', '_Options']),
       );
       expect(usagesByName['_Options'], [
         'class_a.dart::ClassA::configure::options',
@@ -279,6 +279,18 @@ void main() {
         'class_b.dart::_PrivateBase::use::classD',
       ]);
     }, timeout: integrationTestTimeout);
+
+    test(
+      'tells a type apart from one of `dart:core` with the same name',
+      () async {
+        final usagesByName = await extractMissingExportBaseTypes();
+
+        expect(usagesByName['Duration'], [
+          'class_b.dart::ClassB::localDuration',
+        ]);
+      },
+      timeout: integrationTestTimeout,
+    );
 
     test('reports types used by members of base types', () async {
       final usagesByName = await extractMissingExportBaseTypes();
