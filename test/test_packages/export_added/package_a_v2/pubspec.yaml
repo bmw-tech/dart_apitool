@@ -1,0 +1,7 @@
+name: package_a
+description: Uses a type in its API that is exported in v2 only.
+version: 2.0.0
+publish_to: none
+
+environment:
+  sdk: '>=3.0.0 <4.0.0'

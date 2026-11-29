@@ -41,6 +41,21 @@ void main() {
       expect(first.typeName, 'int?');
     });
 
+    test('super types include those of the base types', () {
+      final version = packageWithoutOverride.interfaceDeclarations.singleWhere(
+        (id) => id.name == 'Version',
+      );
+      expect(
+        version.superTypeNames,
+        unorderedEquals([
+          '_Base<int>',
+          'Ordered<int>',
+          'Comparable<int>',
+          'Object',
+        ]),
+      );
+    });
+
     test('a nullable member bound to dynamic stays dynamic', () {
       final maybe = packageWithoutOverride.interfaceDeclarations
           .singleWhere((id) => id.name == 'DynamicTransformer')
@@ -49,14 +64,15 @@ void main() {
       expect(maybe.typeName, 'dynamic');
     });
 
-    test('a type argument named like a type parameter of the member is not '
-        'applied', () {
+    test('a type parameter of the member named like a type argument is '
+        'renamed', () {
       final convert = packageWithoutOverride.interfaceDeclarations
           .singleWhere((id) => id.name == 'Relay')
           .executableDeclarations
           .singleWhere((ed) => ed.name == 'convert');
-      expect(convert.returnTypeName, 'E');
-      expect(convert.parameters.map((p) => p.typeName), ['E', 'T']);
+      expect(convert.returnTypeName, 'T');
+      expect(convert.typeParameterNames, ['T1']);
+      expect(convert.parameters.map((p) => p.typeName), ['T', 'T1']);
     });
 
     test('removing an override that renamed a parameter is not breaking', () {

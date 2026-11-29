@@ -13,6 +13,7 @@ import 'dependencies/package_dependencies_helper.dart';
 part 'api_summary_package_api_adapter/model_adapter.dart';
 part 'api_summary_package_api_adapter/model_support.dart';
 part 'api_summary_package_api_adapter/type_rendering.dart';
+part 'api_summary_package_api_adapter/type_substitution.dart';
 
 const _dartOperatorNames = <String>{
   '+',

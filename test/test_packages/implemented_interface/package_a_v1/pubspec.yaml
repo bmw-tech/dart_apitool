@@ -1,0 +1,7 @@
+name: package_a
+description: Exposes the members of a private interface.
+version: 1.0.0
+publish_to: none
+
+environment:
+  sdk: '>=3.0.0 <4.0.0'

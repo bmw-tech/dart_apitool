@@ -7,6 +7,11 @@ final class _ApiSummaryModelAdapter {
   Map<String, List<_DeclarationKey>> _localTypeAliasesByName = const {};
   Map<_DeclarationKey, api_summary.ApiType> _typeAliasTargets = const {};
 
+  /// All classes, enums and mixins of the summary, including referenced ones.
+  final _classLikeDeclarations =
+      <_DeclarationKey, ({api_summary.ApiClass declaration, bool isEnum})>{};
+  final _allSuperTypesByKey = <_DeclarationKey, List<api_summary.ApiType>>{};
+
   _ApiSummaryModelAdapter({
     required this.packageName,
     required this.packagePath,
@@ -39,6 +44,24 @@ final class _ApiSummaryModelAdapter {
         entryPoints.every(experimentalEntryPoints.contains);
 
     for (final library in summary.libraries) {
+      for (final (declarations, isEnum) in [
+        (library.classes, false),
+        (library.enums, true),
+        (library.mixins, false),
+      ]) {
+        for (final declaration in declarations) {
+          _classLikeDeclarations.putIfAbsent(
+            _DeclarationKey(
+              name: declaration.name,
+              libraryUri: _declarationLibraryUri(declaration, library.uri),
+            ),
+            () => (declaration: declaration, isEnum: isEnum),
+          );
+        }
+      }
+    }
+
+    for (final library in summary.libraries) {
       for (final declaration in [
         ...library.classes,
         ...library.enums,
@@ -63,7 +86,6 @@ final class _ApiSummaryModelAdapter {
             hasSinglePublicEntrypoint: hasSinglePublicEntrypoint,
           ),
           typeHierarchy: typeHierarchy,
-          isEnum: library.enums.contains(declaration),
         );
         if (declaration.status == api_summary.ApiDeclarationStatus.referenced) {
           continue;
@@ -208,7 +230,7 @@ final class _ApiSummaryModelAdapter {
       }
     }
 
-    final flattenedInterfaceDrafts = _flattenMixedInMembers(interfaceDrafts);
+    final flattenedInterfaceDrafts = _flattenInheritedMembers(interfaceDrafts);
 
     final localDeclarationsByName = <String, List<_DeclarationKey>>{};
     for (final key in flattenedInterfaceDrafts.keys) {
@@ -257,8 +279,16 @@ final class _ApiSummaryModelAdapter {
     // Type usages are a dart_apitool concept, so they are reconstructed from
     // the already summarized signatures instead of asking analyzer again.
     final draftsWithRecordedUsages = <_DeclarationKey>{};
-    void recordDraftTypeUsages(_DeclarationKey key, _InterfaceDraft draft) {
-      if (!draftsWithRecordedUsages.add(key)) {
+    final baseDraftsWithRecordedUsages = <_DeclarationKey>{};
+    void recordDraftTypeUsages(
+      _DeclarationKey key,
+      _InterfaceDraft draft, {
+      bool isBaseType = false,
+    }) {
+      if (!(isBaseType
+              ? baseDraftsWithRecordedUsages
+              : draftsWithRecordedUsages)
+          .add(key)) {
         return;
       }
       final draftName = _qualifiedElementName(draft.libraryUri, [draft.name]);
@@ -274,17 +304,26 @@ final class _ApiSummaryModelAdapter {
         );
       }
       for (final executable in draft.sourceExecutables) {
+        // A base type contributes its members to the API, but not its
+        // constructors.
+        if (isBaseType &&
+            executable.declaration.kind ==
+                api_summary.ApiExecutableKind.constructor) {
+          continue;
+        }
         _recordExecutableTypeUsages(
           declaration: executable.declaration,
           localDeclarationsByName: localDeclarationsByName,
           interfaceDrafts: interfaceDraftsWithAliasEntrypoints,
           typeUsagesByDeclaration: typeUsagesByDeclaration,
-          referringElementName: _qualifiedElementName(draft.libraryUri, [
-            draft.name,
-            _fieldNameForExecutable(executable.referringElementName),
-          ]),
-          isVisibleForTesting: executable.isVisibleForTesting,
-          referringLibraryUri: draft.libraryUri,
+          // An inherited member is named after the type that declares it.
+          referringElementName:
+              _qualifiedElementName(executable.ownerLibraryUri, [
+                executable.ownerName,
+                _fieldNameForExecutable(executable.declaration.name),
+              ]),
+          isVisibleForTesting: executable.declaration.isVisibleForTesting,
+          referringLibraryUri: executable.ownerLibraryUri,
         );
       }
       if (draft.extraHierarchyType != null) {
@@ -297,6 +336,21 @@ final class _ApiSummaryModelAdapter {
           referringElementName: draftName,
           referringLibraryUri: draft.libraryUri,
         );
+      }
+      for (final baseType in [...draft.baseTypes, ...draft.mixedInTypes]) {
+        final baseKey = _resolveDeclarationKey(
+          typeName: _renderType(baseType),
+          typeFullLibraryName: _libraryUriFromType(baseType),
+          localDeclarationsByName: localDeclarationsByName,
+          interfaceDrafts: interfaceDraftsWithAliasEntrypoints,
+        );
+        if (baseKey != null) {
+          recordDraftTypeUsages(
+            baseKey,
+            interfaceDraftsWithAliasEntrypoints[baseKey]!,
+            isBaseType: true,
+          );
+        }
       }
     }
 
@@ -378,16 +432,13 @@ final class _ApiSummaryModelAdapter {
     // its base types too. Keep propagating that through the summarized hierarchy.
     // Usages a type only has because one of its subtypes is an input.
     final usagesViaSubtypes = <_DeclarationKey, Set<TypeUsage>>{};
+    // An interface is not part of a signature just because one of its
+    // subtypes is.
     bool isPartOfSignature(MapEntry<_DeclarationKey, _InterfaceDraft> entry) {
       final usages = typeUsagesByDeclaration[entry.key] ?? const <TypeUsage>{};
-      // A private interface is not part of a signature just because one of
-      // its subtypes is.
-      final signatureUsages = entry.value.name.startsWith('_')
-          ? usages.difference(usagesViaSubtypes[entry.key] ?? const {})
-          : usages;
-      return signatureUsages.any(
-        (usage) => usage.kind != TypeUsageKind.hierarchy,
-      );
+      return usages
+          .difference(usagesViaSubtypes[entry.key] ?? const {})
+          .any((usage) => usage.kind != TypeUsageKind.hierarchy);
     }
 
     var propagatedInputToBaseTypes = true;
@@ -409,8 +460,11 @@ final class _ApiSummaryModelAdapter {
         final usageCountBefore = _typeUsageCount(typeUsagesByDeclaration);
         final baseTypeUsages = <_DeclarationKey, Set<TypeUsage>>{};
         for (final baseType in entry.value.baseTypes) {
-          _recordTypeUsage(
-            apiType: baseType,
+          // Only the base type itself accepts the input, not its type
+          // arguments.
+          _recordTypeUsageByName(
+            typeName: _renderType(baseType),
+            typeFullLibraryName: _libraryUriFromType(baseType),
             localDeclarationsByName: localDeclarationsByName,
             interfaceDrafts: interfaceDraftsWithAliasEntrypoints,
             typeUsagesByDeclaration: baseTypeUsages,
@@ -598,7 +652,7 @@ final class _ApiSummaryModelAdapter {
     );
   }
 
-  Map<_DeclarationKey, _InterfaceDraft> _flattenMixedInMembers(
+  Map<_DeclarationKey, _InterfaceDraft> _flattenInheritedMembers(
     Map<_DeclarationKey, _InterfaceDraft> interfaceDrafts,
   ) {
     final localDeclarationsByName = <String, List<_DeclarationKey>>{};
@@ -616,43 +670,25 @@ final class _ApiSummaryModelAdapter {
       }
 
       final current = interfaceDrafts[key]!;
-      if ((current.mixedInTypes.isEmpty && current.superClassType == null) ||
-          !activeKeys.add(key)) {
+      if (current.inheritedTypes.isEmpty || !activeKeys.add(key)) {
         return current;
       }
 
       var flattened = current;
-      final superClassType = current.superClassType;
-      if (superClassType != null) {
-        final superClassKey = _resolveDeclarationKey(
-          typeName: _renderType(superClassType),
-          typeFullLibraryName: _libraryUriFromType(superClassType),
+      for (final inheritedType in current.inheritedTypes) {
+        final inheritedKey = _resolveDeclarationKey(
+          typeName: _renderType(inheritedType),
+          typeFullLibraryName: _libraryUriFromType(inheritedType),
           localDeclarationsByName: localDeclarationsByName,
           interfaceDrafts: interfaceDrafts,
         );
-        if (superClassKey != null) {
-          final superClassDraft = flattenDraft(superClassKey);
-          flattened = flattened.flattenMixedInMembersFrom(
-            superClassDraft,
-            superClassType,
+        if (inheritedKey != null) {
+          flattened = _inheritMembers(
+            flattened,
+            flattenDraft(inheritedKey),
+            inheritedType,
           );
         }
-      }
-      for (final mixedInType in current.mixedInTypes) {
-        final mixedInKey = _resolveDeclarationKey(
-          typeName: _renderType(mixedInType),
-          typeFullLibraryName: _libraryUriFromType(mixedInType),
-          localDeclarationsByName: localDeclarationsByName,
-          interfaceDrafts: interfaceDrafts,
-        );
-        if (mixedInKey == null) {
-          continue;
-        }
-        final mixedInDraft = flattenDraft(mixedInKey);
-        flattened = flattened.flattenMixedInMembersFrom(
-          mixedInDraft,
-          mixedInType,
-        );
       }
 
       activeKeys.remove(key);
@@ -673,53 +709,16 @@ final class _ApiSummaryModelAdapter {
     required String libraryUri,
     required Set<String> entryPoints,
     required TypeHierarchy typeHierarchy,
-    required bool isEnum,
   }) {
-    final executableDeclarations = <ExecutableDeclaration>[];
-    final fieldAccumulators = <String, _FieldAccumulator>{};
+    final members = _adaptMembers([
+      ...declaration.constructors,
+      ...declaration.methods.where(
+        (method) => !_isObjectToStringOverride(method),
+      ),
+    ], relativePath: relativePath);
+    final key = _DeclarationKey(name: declaration.name, libraryUri: libraryUri);
+    final superTypes = _allSuperTypes(key);
 
-    for (final constructor in declaration.constructors) {
-      executableDeclarations.add(
-        _adaptExecutableDeclaration(
-          declaration: constructor,
-          relativePath: relativePath,
-          entryPoints: entryPoints,
-        ),
-      );
-    }
-    for (final method in declaration.methods) {
-      if (_isObjectToStringOverride(method)) {
-        continue;
-      }
-      if (_isFieldLikeExecutable(method.kind)) {
-        final fieldName = _fieldNameForExecutable(method.name);
-        fieldAccumulators
-            .putIfAbsent(
-              fieldName,
-              () => _FieldAccumulator(
-                name: fieldName,
-                relativePath: relativePath,
-                entryPoints: entryPoints,
-              ),
-            )
-            .addExecutable(method);
-      } else {
-        executableDeclarations.add(
-          _adaptExecutableDeclaration(
-            declaration: method,
-            relativePath: relativePath,
-            entryPoints: entryPoints,
-          ),
-        );
-      }
-    }
-
-    final baseTypes = <api_summary.ApiType>[
-      if (declaration.supertype != null) declaration.supertype!,
-      ...declaration.interfaces,
-      ...declaration.mixins,
-      ...declaration.superclassConstraints,
-    ];
     final usageBaseTypes = <api_summary.ApiType>[
       if (declaration.supertype != null) declaration.supertype!,
       ...declaration.interfaces,
@@ -731,18 +730,10 @@ final class _ApiSummaryModelAdapter {
         typeName: declaration.name,
         libraryPath: libraryUri,
       ),
-      {
-        ...baseTypes
-            .map(_typeIdentifierFromApiType)
-            .whereType<TypeIdentifier>(),
-        // api_summary gives enums no supertype; every enum is an `Enum`.
-        if (isEnum)
-          for (final typeName in _enumSuperTypeNames)
-            TypeIdentifier.fromNameAndLibraryPath(
-              typeName: typeName,
-              libraryPath: 'dart:core',
-            ),
-      },
+      superTypes
+          .map(_typeIdentifierFromApiType)
+          .whereType<TypeIdentifier>()
+          .toSet(),
     );
 
     return _InterfaceDraft(
@@ -756,36 +747,24 @@ final class _ApiSummaryModelAdapter {
         api_summary.ApiClassModifier.isAbstract,
       ),
       typeParameterNames: _typeParameterNames(declaration.typeParameters),
-      superTypeNames: {
-        ...baseTypes.map(_renderType),
-        if (isEnum) ..._enumSuperTypeNames,
-      },
-      executableDeclarations: executableDeclarations,
-      fieldDeclarations: fieldAccumulators.values
-          .map((field) => field.build())
-          .toList(),
+      superTypeNames: superTypes.map(_renderType).toSet(),
+      executableDeclarations: members.executables,
+      fieldDeclarations: members.fields,
       entryPoints: entryPoints,
       relativePath: relativePath,
       libraryUri: libraryUri,
-      sourceExecutables: [
-        ...declaration.constructors.map(
-          (constructor) => _SourceExecutableData(
-            declaration: constructor,
-            referringElementName: constructor.name,
-            isVisibleForTesting: constructor.isVisibleForTesting,
-          ),
-        ),
-        ...declaration.methods.map(
-          (method) => _SourceExecutableData(
-            declaration: method,
-            referringElementName: method.name,
-            isVisibleForTesting: method.isVisibleForTesting,
-          ),
-        ),
-      ],
+      sourceExecutables: _sourceExecutables(
+        ownerName: declaration.name,
+        ownerLibraryUri: libraryUri,
+        executables: [...declaration.constructors, ...declaration.methods],
+      ),
       baseTypes: usageBaseTypes,
       superClassType: declaration.supertype,
       mixedInTypes: declaration.mixins,
+      interfaceTypes: [
+        ...declaration.interfaces,
+        ...declaration.superclassConstraints,
+      ],
     );
   }
 
@@ -796,32 +775,10 @@ final class _ApiSummaryModelAdapter {
     required Set<String> entryPoints,
     required TypeHierarchy typeHierarchy,
   }) {
-    final executableDeclarations = <ExecutableDeclaration>[];
-    final fieldAccumulators = <String, _FieldAccumulator>{};
-
-    for (final method in declaration.methods) {
-      if (_isFieldLikeExecutable(method.kind)) {
-        final fieldName = _fieldNameForExecutable(method.name);
-        fieldAccumulators
-            .putIfAbsent(
-              fieldName,
-              () => _FieldAccumulator(
-                name: fieldName,
-                relativePath: relativePath,
-                entryPoints: entryPoints,
-              ),
-            )
-            .addExecutable(method);
-      } else {
-        executableDeclarations.add(
-          _adaptExecutableDeclaration(
-            declaration: method,
-            relativePath: relativePath,
-            entryPoints: entryPoints,
-          ),
-        );
-      }
-    }
+    final members = _adaptMembers(
+      declaration.methods,
+      relativePath: relativePath,
+    );
 
     typeHierarchy.registerType(
       TypeIdentifier.fromNameAndLibraryPath(
@@ -839,22 +796,16 @@ final class _ApiSummaryModelAdapter {
       isAbstract: false,
       typeParameterNames: _typeParameterNames(declaration.typeParameters),
       superTypeNames: const {},
-      executableDeclarations: executableDeclarations,
-      fieldDeclarations: fieldAccumulators.values
-          .map((field) => field.build())
-          .toList(),
+      executableDeclarations: members.executables,
+      fieldDeclarations: members.fields,
       entryPoints: entryPoints,
       relativePath: relativePath,
       libraryUri: libraryUri,
-      sourceExecutables: declaration.methods
-          .map(
-            (method) => _SourceExecutableData(
-              declaration: method,
-              referringElementName: method.name,
-              isVisibleForTesting: method.isVisibleForTesting,
-            ),
-          )
-          .toList(),
+      sourceExecutables: _sourceExecutables(
+        ownerName: declaration.name,
+        ownerLibraryUri: libraryUri,
+        executables: declaration.methods,
+      ),
       baseTypes: const [],
       extraHierarchyType: declaration.extendedType,
     );
@@ -867,41 +818,10 @@ final class _ApiSummaryModelAdapter {
     required Set<String> entryPoints,
     required TypeHierarchy typeHierarchy,
   }) {
-    final executableDeclarations = <ExecutableDeclaration>[];
-    final fieldAccumulators = <String, _FieldAccumulator>{};
-
-    for (final constructor in declaration.constructors) {
-      executableDeclarations.add(
-        _adaptExecutableDeclaration(
-          declaration: constructor,
-          relativePath: relativePath,
-          entryPoints: entryPoints,
-        ),
-      );
-    }
-    for (final method in declaration.methods) {
-      if (_isFieldLikeExecutable(method.kind)) {
-        final fieldName = _fieldNameForExecutable(method.name);
-        fieldAccumulators
-            .putIfAbsent(
-              fieldName,
-              () => _FieldAccumulator(
-                name: fieldName,
-                relativePath: relativePath,
-                entryPoints: entryPoints,
-              ),
-            )
-            .addExecutable(method);
-      } else {
-        executableDeclarations.add(
-          _adaptExecutableDeclaration(
-            declaration: method,
-            relativePath: relativePath,
-            entryPoints: entryPoints,
-          ),
-        );
-      }
-    }
+    final members = _adaptMembers([
+      ...declaration.constructors,
+      ...declaration.methods,
+    ], relativePath: relativePath);
 
     final baseTypes = <api_summary.ApiType>[
       declaration.representationType,
@@ -927,31 +847,178 @@ final class _ApiSummaryModelAdapter {
       isAbstract: false,
       typeParameterNames: _typeParameterNames(declaration.typeParameters),
       superTypeNames: baseTypes.map(_renderType).toSet(),
-      executableDeclarations: executableDeclarations,
-      fieldDeclarations: fieldAccumulators.values
-          .map((field) => field.build())
-          .toList(),
+      executableDeclarations: members.executables,
+      fieldDeclarations: members.fields,
       entryPoints: entryPoints,
       relativePath: relativePath,
       libraryUri: libraryUri,
-      sourceExecutables: [
-        ...declaration.constructors.map(
-          (constructor) => _SourceExecutableData(
-            declaration: constructor,
-            referringElementName: constructor.name,
-            isVisibleForTesting: constructor.isVisibleForTesting,
-          ),
-        ),
-        ...declaration.methods.map(
-          (method) => _SourceExecutableData(
-            declaration: method,
-            referringElementName: method.name,
-            isVisibleForTesting: method.isVisibleForTesting,
-          ),
-        ),
-      ],
+      sourceExecutables: _sourceExecutables(
+        ownerName: declaration.name,
+        ownerLibraryUri: libraryUri,
+        executables: [...declaration.constructors, ...declaration.methods],
+      ),
       baseTypes: baseTypes,
+      interfaceTypes: declaration.interfaces,
     );
+  }
+
+  /// Adapts the [executables] of a type, joining getters and setters into
+  /// fields.
+  ///
+  /// Members have no entry points of their own. They are reachable through
+  /// their type, whose entry points are compared already.
+  ({List<ExecutableDeclaration> executables, List<FieldDeclaration> fields})
+  _adaptMembers(
+    Iterable<api_summary.ApiExecutable> executables, {
+    required String relativePath,
+  }) {
+    const entryPoints = <String>{};
+    final executableDeclarations = <ExecutableDeclaration>[];
+    final fieldAccumulators = <String, _FieldAccumulator>{};
+    for (final executable in executables) {
+      if (_isFieldLikeExecutable(executable.kind)) {
+        final fieldName = _fieldNameForExecutable(executable.name);
+        fieldAccumulators
+            .putIfAbsent(
+              fieldName,
+              () => _FieldAccumulator(
+                name: fieldName,
+                relativePath: relativePath,
+                entryPoints: entryPoints,
+              ),
+            )
+            .addExecutable(executable);
+      } else {
+        executableDeclarations.add(
+          _adaptExecutableDeclaration(
+            declaration: executable,
+            relativePath: relativePath,
+            entryPoints: entryPoints,
+          ),
+        );
+      }
+    }
+    return (
+      executables: executableDeclarations,
+      fields: [for (final field in fieldAccumulators.values) field.build()],
+    );
+  }
+
+  /// Adds the members [draft] inherits from [superDraft], which it extends,
+  /// mixes in or implements as [superType].
+  _InterfaceDraft _inheritMembers(
+    _InterfaceDraft draft,
+    _InterfaceDraft superDraft,
+    api_summary.ApiType superType,
+  ) {
+    String keyOf(_SourceExecutableData executable) =>
+        '${executable.declaration.kind.name}:${executable.declaration.name}';
+    final ownKeys = draft.sourceExecutables.map(keyOf).toSet();
+    final typeArguments = _typeArgumentsOf(
+      superType,
+      superDraft.typeParameterNames,
+    );
+    final inheritedSourceExecutables = [
+      for (final executable in superDraft.sourceExecutables)
+        // Constructors and static members are not inherited.
+        if (executable.declaration.kind !=
+                api_summary.ApiExecutableKind.constructor &&
+            !executable.declaration.isStatic &&
+            !ownKeys.contains(keyOf(executable)))
+          executable.inheritedWith(typeArguments),
+    ];
+    if (inheritedSourceExecutables.isEmpty) {
+      return draft;
+    }
+
+    final inheritedMembers = _adaptMembers(
+      inheritedSourceExecutables
+          .map((executable) => executable.memberDeclaration)
+          .where((executable) => !_isObjectToStringOverride(executable)),
+      relativePath: draft.relativePath,
+    );
+    final executableNames = draft.executableDeclarations
+        .map((declaration) => declaration.name)
+        .toSet();
+    final fieldNames = draft.fieldDeclarations
+        .map((declaration) => declaration.name)
+        .toSet();
+    return draft.withInheritedMembers(
+      executableDeclarations: inheritedMembers.executables
+          .where((declaration) => !executableNames.contains(declaration.name))
+          .toList(),
+      fieldDeclarations: inheritedMembers.fields
+          .where((declaration) => !fieldNames.contains(declaration.name))
+          .toList(),
+      sourceExecutables: inheritedSourceExecutables,
+    );
+  }
+
+  /// The types [declaration] directly extends, implements or mixes in.
+  List<api_summary.ApiType> _directSuperTypes(
+    api_summary.ApiClass declaration, {
+    required bool isEnum,
+  }) {
+    return [
+      if (declaration.supertype != null) declaration.supertype!,
+      // api_summary gives enums no supertype; every enum is an `Enum`.
+      if (isEnum) _coreType('Enum'),
+      ...declaration.interfaces,
+      ...declaration.mixins,
+      ...declaration.superclassConstraints,
+    ];
+  }
+
+  /// All super types of the class-like declaration [key], like the analyzer's
+  /// `allSupertypes`, with the type arguments of [key] applied.
+  List<api_summary.ApiType> _allSuperTypes(_DeclarationKey key) {
+    final cached = _allSuperTypesByKey[key];
+    if (cached != null) {
+      return cached;
+    }
+    // Guards against cycles in invalid code.
+    _allSuperTypesByKey[key] = const [];
+    final declaration = _classLikeDeclarations[key];
+    if (declaration == null) {
+      return const [];
+    }
+    final superTypes = <String, api_summary.ApiType>{};
+    void add(api_summary.ApiType type) =>
+        superTypes.putIfAbsent(_renderType(type), () => type);
+    for (final superType in _directSuperTypes(
+      declaration.declaration,
+      isEnum: declaration.isEnum,
+    )) {
+      add(superType);
+      if (superType case api_summary.ApiInterfaceType(
+        :final name,
+        :final libraryUri,
+      )) {
+        final superLibraryUri = _normalizeLibraryUri(libraryUri);
+        if (superLibraryUri == null) {
+          continue;
+        }
+        final superKey = _DeclarationKey(
+          name: name,
+          libraryUri: superLibraryUri,
+        );
+        final superDeclaration = _classLikeDeclarations[superKey];
+        if (superDeclaration == null) {
+          continue;
+        }
+        final typeArguments = _typeArgumentsOf(
+          superType,
+          superDeclaration.declaration.typeParameters.keys,
+        );
+        for (final inheritedSuperType in _allSuperTypes(superKey)) {
+          add(_substituteType(inheritedSuperType, typeArguments));
+        }
+      }
+    }
+    if (key != const _DeclarationKey(name: 'Object', libraryUri: 'dart:core')) {
+      add(_coreType('Object'));
+    }
+    return _allSuperTypesByKey[key] = superTypes.values.toList();
   }
 
   ExecutableDeclaration _adaptExecutableDeclaration({
@@ -1169,18 +1236,25 @@ final class _ApiSummaryModelAdapter {
           localDeclarationsByName: localDeclarationsByName,
           interfaceDrafts: interfaceDrafts,
           typeUsagesByDeclaration: typeUsagesByDeclaration,
-          kind: TypeUsageKind.output,
+          kind: kind,
           referringElementName: referringElementName,
           isVisibleForTesting: isVisibleForTesting,
           referringLibraryUri: referringLibraryUri,
         );
+        // A callback that is passed in receives its arguments from the
+        // package, a returned function receives them from the caller.
+        final parameterKind = switch (kind) {
+          TypeUsageKind.input => TypeUsageKind.output,
+          TypeUsageKind.output => TypeUsageKind.input,
+          _ => kind,
+        };
         for (final parameter in parameters) {
           _recordTypeUsage(
             apiType: parameter.type,
             localDeclarationsByName: localDeclarationsByName,
             interfaceDrafts: interfaceDrafts,
             typeUsagesByDeclaration: typeUsagesByDeclaration,
-            kind: TypeUsageKind.input,
+            kind: parameterKind,
             referringElementName: referringElementName,
             isVisibleForTesting: isVisibleForTesting,
             referringLibraryUri: referringLibraryUri,
@@ -1322,6 +1396,30 @@ final class _ApiSummaryModelAdapter {
 
   String _fieldNameForExecutable(String name) {
     return name.endsWith('=') ? name.substring(0, name.length - 1) : name;
+  }
+
+  api_summary.ApiInterfaceType _coreType(String name) {
+    return api_summary.ApiInterfaceType(
+      name: name,
+      libraryUri: 'dart:core',
+      typeArguments: const [],
+      isNullable: false,
+    );
+  }
+
+  List<_SourceExecutableData> _sourceExecutables({
+    required String ownerName,
+    required String ownerLibraryUri,
+    required Iterable<api_summary.ApiExecutable> executables,
+  }) {
+    return [
+      for (final executable in executables)
+        _SourceExecutableData(
+          declaration: executable,
+          ownerName: ownerName,
+          ownerLibraryUri: ownerLibraryUri,
+        ),
+    ];
   }
 
   String _packageLibraryUri(String relativePath) {

@@ -258,23 +258,34 @@ void main() {
       };
     }
 
-    test(
-      'reports private declarations only if a signature uses them',
-      () async {
-        final usagesByName = await extractMissingExportBaseTypes();
+    test('reports declarations only if a signature uses them', () async {
+      final usagesByName = await extractMissingExportBaseTypes();
 
-        // `_PrivateBase` is only a base type of `ClassB` while `_Options` is
-        // the type of a parameter
-        expect(
-          usagesByName.keys,
-          unorderedEquals(['ClassB', 'ClassC', '_Options']),
-        );
-        expect(usagesByName['_Options'], [
-          'class_a.dart::ClassA::configure::options',
-        ]);
-      },
-      timeout: integrationTestTimeout,
-    );
+      // `_PrivateBase` and `ClassC` are only base types of `ClassB` while
+      // `_Options` is the type of a parameter
+      expect(
+        usagesByName.keys,
+        unorderedEquals(['ClassB', 'ClassD', 'ClassE', '_Options']),
+      );
+      expect(usagesByName['_Options'], [
+        'class_a.dart::ClassA::configure::options',
+      ]);
+    }, timeout: integrationTestTimeout);
+
+    test('names an inherited member after the type declaring it', () async {
+      final usagesByName = await extractMissingExportBaseTypes();
+
+      expect(usagesByName['ClassD'], [
+        'class_b.dart::_PrivateBase::use::classD',
+      ]);
+    }, timeout: integrationTestTimeout);
+
+    test('reports types used by members of base types', () async {
+      final usagesByName = await extractMissingExportBaseTypes();
+
+      // `ClassC` itself is only implemented
+      expect(usagesByName['ClassE'], ['class_b.dart::ClassC::classE']);
+    }, timeout: integrationTestTimeout);
 
     test('reports every usage of a missing export once', () async {
       final usagesByName = await extractMissingExportBaseTypes();
@@ -287,8 +298,6 @@ void main() {
           'class_a.dart::ClassA::new::classB',
         ]),
       );
-      // base type of a type that is itself passed into the API
-      expect(usagesByName['ClassC'], ['class_b.dart::_PrivateBase']);
     }, timeout: integrationTestTimeout);
     test(
       'Can handle ffigen dependency overrides correctly (pub ref)',

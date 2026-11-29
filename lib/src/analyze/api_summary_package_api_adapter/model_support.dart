@@ -73,6 +73,7 @@ final class _InterfaceDraft {
   final List<api_summary.ApiType> baseTypes;
   final api_summary.ApiType? superClassType;
   final List<api_summary.ApiType> mixedInTypes;
+  final List<api_summary.ApiType> interfaceTypes;
   final api_summary.ApiType? extraHierarchyType;
 
   const _InterfaceDraft({
@@ -92,8 +93,16 @@ final class _InterfaceDraft {
     required this.baseTypes,
     this.superClassType,
     this.mixedInTypes = const [],
+    this.interfaceTypes = const [],
     this.extraHierarchyType,
   });
+
+  /// The types this draft inherits members from, the closest first.
+  List<api_summary.ApiType> get inheritedTypes => [
+    ?superClassType,
+    ...mixedInTypes,
+    ...interfaceTypes,
+  ];
 
   InterfaceDeclaration toInterfaceDeclaration(Set<TypeUsage> typeUsages) {
     return InterfaceDeclaration(
@@ -112,78 +121,11 @@ final class _InterfaceDraft {
     );
   }
 
-  /// Adds the members this draft inherits from [mixinDraft], which it extends
-  /// or mixes in as [mixinType].
-  _InterfaceDraft flattenMixedInMembersFrom(
-    _InterfaceDraft mixinDraft,
-    api_summary.ApiType mixinType,
-  ) {
-    final typeArguments = <String, api_summary.ApiType>{
-      if (mixinType case api_summary.ApiInterfaceType(
-        typeArguments: final arguments,
-      ) when arguments.length == mixinDraft.typeParameterNames.length)
-        ...Map.fromIterables(mixinDraft.typeParameterNames, arguments),
-    };
-    final executableNames = executableDeclarations
-        .map((declaration) => declaration.name)
-        .toSet();
-    final fieldNames = fieldDeclarations
-        .map((declaration) => declaration.name)
-        .toSet();
-    final sourceExecutableKeys = sourceExecutables
-        .map(
-          (declaration) =>
-              '${declaration.declaration.kind.name}:${declaration.declaration.name}',
-        )
-        .toSet();
-
-    final inheritedExecutables = mixinDraft.executableDeclarations
-        .where((declaration) => declaration.type != ExecutableType.constructor)
-        .where((declaration) => !executableNames.contains(declaration.name))
-        .map(
-          (declaration) => _substituteExecutableTypeArguments(
-            declaration,
-            typeArguments,
-          ).copyWith(entryPoints: entryPoints, relativePath: relativePath),
-        )
-        .toList();
-    final inheritedFields = mixinDraft.fieldDeclarations
-        .where((declaration) => !fieldNames.contains(declaration.name))
-        .map(
-          (declaration) => declaration.copyWith(
-            typeName: _substituteTypeArguments(
-              declaration.typeName,
-              typeArguments,
-            ),
-            typeFullLibraryName: _substitutedLibraryUri(
-              declaration.typeName,
-              declaration.typeFullLibraryName,
-              typeArguments,
-            ),
-            entryPoints: entryPoints,
-            relativePath: relativePath,
-          ),
-        )
-        .toList();
-    final inheritedSourceExecutables = mixinDraft.sourceExecutables
-        .where(
-          (declaration) =>
-              declaration.declaration.kind !=
-              api_summary.ApiExecutableKind.constructor,
-        )
-        .where(
-          (declaration) => !sourceExecutableKeys.contains(
-            '${declaration.declaration.kind.name}:${declaration.declaration.name}',
-          ),
-        )
-        .toList();
-
-    if (inheritedExecutables.isEmpty &&
-        inheritedFields.isEmpty &&
-        inheritedSourceExecutables.isEmpty) {
-      return this;
-    }
-
+  _InterfaceDraft withInheritedMembers({
+    required List<ExecutableDeclaration> executableDeclarations,
+    required List<FieldDeclaration> fieldDeclarations,
+    required List<_SourceExecutableData> sourceExecutables,
+  }) {
     return _InterfaceDraft(
       name: name,
       isDeprecated: isDeprecated,
@@ -193,17 +135,18 @@ final class _InterfaceDraft {
       typeParameterNames: typeParameterNames,
       superTypeNames: superTypeNames,
       executableDeclarations: [
+        ...this.executableDeclarations,
         ...executableDeclarations,
-        ...inheritedExecutables,
       ],
-      fieldDeclarations: [...fieldDeclarations, ...inheritedFields],
+      fieldDeclarations: [...this.fieldDeclarations, ...fieldDeclarations],
       entryPoints: entryPoints,
       relativePath: relativePath,
       libraryUri: libraryUri,
-      sourceExecutables: [...sourceExecutables, ...inheritedSourceExecutables],
+      sourceExecutables: [...this.sourceExecutables, ...sourceExecutables],
       baseTypes: baseTypes,
       superClassType: superClassType,
       mixedInTypes: mixedInTypes,
+      interfaceTypes: interfaceTypes,
       extraHierarchyType: extraHierarchyType,
     );
   }
@@ -226,6 +169,7 @@ final class _InterfaceDraft {
       baseTypes: baseTypes,
       superClassType: superClassType ?? other.superClassType,
       mixedInTypes: [...mixedInTypes, ...other.mixedInTypes],
+      interfaceTypes: interfaceTypes,
       extraHierarchyType: extraHierarchyType ?? other.extraHierarchyType,
     );
   }
@@ -248,21 +192,52 @@ final class _InterfaceDraft {
       baseTypes: baseTypes,
       superClassType: superClassType,
       mixedInTypes: mixedInTypes,
+      interfaceTypes: interfaceTypes,
       extraHierarchyType: extraHierarchyType,
     );
   }
 }
 
 final class _SourceExecutableData {
+  /// The executable as it is declared.
   final api_summary.ApiExecutable declaration;
-  final String referringElementName;
-  final bool isVisibleForTesting;
 
-  const _SourceExecutableData({
+  /// [declaration] as a member of the type that has it, i.e. with the type
+  /// arguments that type passes to the declaring type.
+  final api_summary.ApiExecutable memberDeclaration;
+
+  /// The type that declares [declaration], also for an inherited member.
+  final String ownerName;
+  final String ownerLibraryUri;
+
+  _SourceExecutableData({
     required this.declaration,
-    required this.referringElementName,
-    required this.isVisibleForTesting,
+    required this.ownerName,
+    required this.ownerLibraryUri,
+  }) : memberDeclaration = declaration;
+
+  _SourceExecutableData._inherited({
+    required this.declaration,
+    required this.memberDeclaration,
+    required this.ownerName,
+    required this.ownerLibraryUri,
   });
+
+  /// This executable as a member of a subtype that binds the type parameters
+  /// of the current type to [typeArguments].
+  _SourceExecutableData inheritedWith(
+    Map<String, api_summary.ApiType> typeArguments,
+  ) {
+    return _SourceExecutableData._inherited(
+      declaration: declaration,
+      memberDeclaration: _substituteExecutable(
+        memberDeclaration,
+        typeArguments,
+      ),
+      ownerName: ownerName,
+      ownerLibraryUri: ownerLibraryUri,
+    );
+  }
 }
 
 final class _FieldAccumulator {
@@ -298,7 +273,8 @@ final class _FieldAccumulator {
         typeFullLibraryName = _libraryUriFromType(executable.returnType);
       case api_summary.ApiExecutableKind.setter:
         isWriteable = true;
-        if (executable.parameters.isNotEmpty) {
+        // The getter determines the type of the field.
+        if (!isReadable && executable.parameters.isNotEmpty) {
           typeName = _renderType(executable.parameters.first.type);
           typeFullLibraryName = _libraryUriFromType(
             executable.parameters.first.type,
