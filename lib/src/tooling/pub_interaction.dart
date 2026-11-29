@@ -261,7 +261,25 @@ $potentialFlutterDependency
   static bool _needsPubGetCompatiblePubspec(Pubspec pubspec) {
     final sdkConstraint = pubspec.environment['sdk'];
     final currentSdkVersion = Version.parse(Platform.version.split(' ').first);
-    return sdkConstraint != null && !sdkConstraint.allows(currentSdkVersion);
+    if (sdkConstraint == null || sdkConstraint.allows(currentSdkVersion)) {
+      return false;
+    }
+    // Dart 3 resolves a null safe package with an upper bound of `<3.0.0` as
+    // if it was `<4.0.0`. Loosening its dependencies would only resolve other
+    // versions of them than the package can be used with.
+    if (sdkConstraint case VersionRange(
+      :final min?,
+      :final max?,
+      includeMax: false,
+    )) {
+      final isNullSafe = Version(min.major, min.minor, 0) >= Version(2, 12, 0);
+      final endsAtDart3 =
+          Version(max.major, max.minor, max.patch) == Version(3, 0, 0);
+      if (isNullSafe && endsAtDart3) {
+        return currentSdkVersion.major >= 4;
+      }
+    }
+    return true;
   }
 
   static Future<void> _writePubGetCompatiblePubspec(
