@@ -4,3 +4,5 @@ class Kind {
 
   const Kind._();
 }
+
+void describe(Kind kind) {}

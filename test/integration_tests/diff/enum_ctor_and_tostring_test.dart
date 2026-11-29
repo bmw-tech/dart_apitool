@@ -77,6 +77,14 @@ void main() {
         );
         expect(superTypeChanges.single.isBreaking, isFalse);
       });
+      test('accepts Enum where the class was accepted', () {
+        final parameterChange = diffResult.apiChanges.singleWhere(
+          (c) =>
+              c.changeDescription ==
+              'Type of parameter "kind" changed. Kind -> Enum',
+        );
+        expect(parameterChange.isBreaking, isFalse);
+      });
     });
     group('adding ctor and toString', () {
       late PackageApiDiffResult diffResult;

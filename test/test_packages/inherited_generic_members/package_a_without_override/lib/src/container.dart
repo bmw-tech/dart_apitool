@@ -5,3 +5,14 @@ class Container<E> {
 }
 
 class IntContainer extends Container<int> {}
+
+class Transformer<E> {
+  E? get maybe => null;
+
+  E convert<T>(E element, T other) => element;
+}
+
+/// Binds `E` to a type parameter named like the one of `convert`.
+class Relay<T> extends Transformer<T> {}
+
+class DynamicTransformer extends Transformer<dynamic> {}

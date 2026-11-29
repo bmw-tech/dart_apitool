@@ -378,6 +378,18 @@ final class _ApiSummaryModelAdapter {
     // its base types too. Keep propagating that through the summarized hierarchy.
     // Usages a type only has because one of its subtypes is an input.
     final usagesViaSubtypes = <_DeclarationKey, Set<TypeUsage>>{};
+    bool isPartOfSignature(MapEntry<_DeclarationKey, _InterfaceDraft> entry) {
+      final usages = typeUsagesByDeclaration[entry.key] ?? const <TypeUsage>{};
+      // A private interface is not part of a signature just because one of
+      // its subtypes is.
+      final signatureUsages = entry.value.name.startsWith('_')
+          ? usages.difference(usagesViaSubtypes[entry.key] ?? const {})
+          : usages;
+      return signatureUsages.any(
+        (usage) => usage.kind != TypeUsageKind.hierarchy,
+      );
+    }
+
     var propagatedInputToBaseTypes = true;
     while (propagatedInputToBaseTypes) {
       propagatedInputToBaseTypes = false;
@@ -387,7 +399,7 @@ final class _ApiSummaryModelAdapter {
         // A hidden interface that is part of a public signature exposes the
         // types of its own members as well.
         if (!draftsWithRecordedUsages.contains(entry.key) &&
-            usages.any((usage) => usage.kind != TypeUsageKind.hierarchy)) {
+            isPartOfSignature(entry)) {
           recordDraftTypeUsages(entry.key, entry.value);
           propagatedInputToBaseTypes = true;
         }
@@ -432,16 +444,7 @@ final class _ApiSummaryModelAdapter {
             return true;
           }
           // Keep hidden interfaces only when they are part of a public signature.
-          final usages =
-              typeUsagesByDeclaration[entry.key] ?? const <TypeUsage>{};
-          // A private interface is not part of a signature just because one
-          // of its subtypes is.
-          final signatureUsages = entry.value.name.startsWith('_')
-              ? usages.difference(usagesViaSubtypes[entry.key] ?? const {})
-              : usages;
-          return signatureUsages.any(
-            (usage) => usage.kind != TypeUsageKind.hierarchy,
-          );
+          return isPartOfSignature(entry);
         });
 
     return _AdaptedApiSummary(
@@ -728,10 +731,18 @@ final class _ApiSummaryModelAdapter {
         typeName: declaration.name,
         libraryPath: libraryUri,
       ),
-      baseTypes
-          .map(_typeIdentifierFromApiType)
-          .whereType<TypeIdentifier>()
-          .toSet(),
+      {
+        ...baseTypes
+            .map(_typeIdentifierFromApiType)
+            .whereType<TypeIdentifier>(),
+        // api_summary gives enums no supertype; every enum is an `Enum`.
+        if (isEnum)
+          for (final typeName in _enumSuperTypeNames)
+            TypeIdentifier.fromNameAndLibraryPath(
+              typeName: typeName,
+              libraryPath: 'dart:core',
+            ),
+      },
     );
 
     return _InterfaceDraft(
@@ -747,8 +758,7 @@ final class _ApiSummaryModelAdapter {
       typeParameterNames: _typeParameterNames(declaration.typeParameters),
       superTypeNames: {
         ...baseTypes.map(_renderType),
-        // api_summary gives enums no supertype; every enum is an `Enum`.
-        if (isEnum) ...const ['Enum', 'Object'],
+        if (isEnum) ..._enumSuperTypeNames,
       },
       executableDeclarations: executableDeclarations,
       fieldDeclarations: fieldAccumulators.values

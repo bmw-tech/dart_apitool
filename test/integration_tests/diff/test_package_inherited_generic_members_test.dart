@@ -41,6 +41,24 @@ void main() {
       expect(first.typeName, 'int?');
     });
 
+    test('a nullable member bound to dynamic stays dynamic', () {
+      final maybe = packageWithoutOverride.interfaceDeclarations
+          .singleWhere((id) => id.name == 'DynamicTransformer')
+          .fieldDeclarations
+          .singleWhere((fd) => fd.name == 'maybe');
+      expect(maybe.typeName, 'dynamic');
+    });
+
+    test('a type argument named like a type parameter of the member is not '
+        'applied', () {
+      final convert = packageWithoutOverride.interfaceDeclarations
+          .singleWhere((id) => id.name == 'Relay')
+          .executableDeclarations
+          .singleWhere((ed) => ed.name == 'convert');
+      expect(convert.returnTypeName, 'E');
+      expect(convert.parameters.map((p) => p.typeName), ['E', 'T']);
+    });
+
     test('removing an override that renamed a parameter is not breaking', () {
       final diffResult = PackageApiDiffer().diff(
         oldApi: packageWithOverride,

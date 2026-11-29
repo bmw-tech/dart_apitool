@@ -81,6 +81,10 @@ String? _libraryUriFromType(api_summary.ApiType type) {
   }
 }
 
+const _enumSuperTypeNames = ['Enum', 'Object'];
+
+const _alwaysNullableTypeNames = {'void', 'dynamic', 'Null'};
+
 final _identifierPattern = RegExp(r'(?<![\w$])([A-Za-z_$][\w$]*)(\??)');
 
 /// Replaces the type parameters named in [typeArguments] within the rendered
@@ -98,8 +102,10 @@ String _substituteTypeArguments(
       return match[0]!;
     }
     final rendered = _renderType(typeArgument);
-    // `E?` bound to a nullable type stays singly nullable.
-    return match[2]!.isEmpty || rendered.endsWith('?')
+    // `E?` bound to a type that is already nullable gets no second `?`.
+    return match[2]!.isEmpty ||
+            rendered.endsWith('?') ||
+            _alwaysNullableTypeNames.contains(rendered)
         ? rendered
         : '$rendered?';
   });
@@ -126,6 +132,17 @@ ExecutableDeclaration _substituteExecutableTypeArguments(
         entry.key: entry.value,
   };
   if (visibleTypeArguments.isEmpty) {
+    return declaration;
+  }
+  // A type argument naming one of the executable's own type parameters can't
+  // be told apart from that parameter once substituted.
+  final ownTypeParameterNames = declaration.typeParameterNames.toSet();
+  final isCaptured = visibleTypeArguments.values.any(
+    (typeArgument) => _identifierPattern
+        .allMatches(_renderType(typeArgument))
+        .any((match) => ownTypeParameterNames.contains(match[1])),
+  );
+  if (isCaptured) {
     return declaration;
   }
   return declaration.copyWith(
