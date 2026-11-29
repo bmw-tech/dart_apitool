@@ -231,6 +231,47 @@ void main() {
         'package_a/types/class_b.dart::ClassB::getClassD',
       ]);
     }, timeout: integrationTestTimeout);
+
+    Future<Map<String, List<dynamic>>> extractMissingExportBaseTypes() async {
+      final tempDir = await Directory.systemTemp.createTemp();
+      final tempFilePath = path.join(tempDir.path, 'extract_base_types.json');
+      final exitCode = await runner.run([
+        'extract',
+        '--input',
+        path.join(
+          'test',
+          'test_packages',
+          'missing_export_base_types',
+          'package_a',
+        ),
+        '--output',
+        tempFilePath,
+      ]);
+      expect(exitCode, 0);
+
+      final jsonReport = jsonDecode(await File(tempFilePath).readAsString());
+      await tempDir.delete(recursive: true);
+
+      return {
+        for (final missingEntryPoint in jsonReport['missingEntryPoints'])
+          missingEntryPoint['name']: missingEntryPoint['usages'],
+      };
+    }
+
+    test('reports every usage of a missing export once', () async {
+      final usagesByName = await extractMissingExportBaseTypes();
+
+      // the field `classB` both reads and writes the type
+      expect(
+        usagesByName['ClassB'],
+        unorderedEquals([
+          'class_a.dart::ClassA::classB',
+          'class_a.dart::ClassA::new::classB',
+        ]),
+      );
+      // base type of a type that is itself passed into the API
+      expect(usagesByName['ClassC'], ['class_b.dart::_PrivateBase']);
+    }, timeout: integrationTestTimeout);
     test(
       'Can handle ffigen dependency overrides correctly (pub ref)',
       () async {
