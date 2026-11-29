@@ -112,7 +112,18 @@ final class _InterfaceDraft {
     );
   }
 
-  _InterfaceDraft flattenMixedInMembersFrom(_InterfaceDraft mixinDraft) {
+  /// Adds the members this draft inherits from [mixinDraft], which it extends
+  /// or mixes in as [mixinType].
+  _InterfaceDraft flattenMixedInMembersFrom(
+    _InterfaceDraft mixinDraft,
+    api_summary.ApiType mixinType,
+  ) {
+    final typeArguments = <String, api_summary.ApiType>{
+      if (mixinType case api_summary.ApiInterfaceType(
+        typeArguments: final arguments,
+      ) when arguments.length == mixinDraft.typeParameterNames.length)
+        ...Map.fromIterables(mixinDraft.typeParameterNames, arguments),
+    };
     final executableNames = executableDeclarations
         .map((declaration) => declaration.name)
         .toSet();
@@ -130,16 +141,25 @@ final class _InterfaceDraft {
         .where((declaration) => declaration.type != ExecutableType.constructor)
         .where((declaration) => !executableNames.contains(declaration.name))
         .map(
-          (declaration) => declaration.copyWith(
-            entryPoints: entryPoints,
-            relativePath: relativePath,
-          ),
+          (declaration) => _substituteExecutableTypeArguments(
+            declaration,
+            typeArguments,
+          ).copyWith(entryPoints: entryPoints, relativePath: relativePath),
         )
         .toList();
     final inheritedFields = mixinDraft.fieldDeclarations
         .where((declaration) => !fieldNames.contains(declaration.name))
         .map(
           (declaration) => declaration.copyWith(
+            typeName: _substituteTypeArguments(
+              declaration.typeName,
+              typeArguments,
+            ),
+            typeFullLibraryName: _substitutedLibraryUri(
+              declaration.typeName,
+              declaration.typeFullLibraryName,
+              typeArguments,
+            ),
             entryPoints: entryPoints,
             relativePath: relativePath,
           ),

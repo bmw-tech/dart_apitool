@@ -81,6 +81,80 @@ String? _libraryUriFromType(api_summary.ApiType type) {
   }
 }
 
+final _identifierPattern = RegExp(r'(?<![\w$])([A-Za-z_$][\w$]*)(\??)');
+
+/// Replaces the type parameters named in [typeArguments] within the rendered
+/// [typeName] of an inherited member with the types the subtype binds them to.
+String _substituteTypeArguments(
+  String typeName,
+  Map<String, api_summary.ApiType> typeArguments,
+) {
+  if (typeArguments.isEmpty) {
+    return typeName;
+  }
+  return typeName.replaceAllMapped(_identifierPattern, (match) {
+    final typeArgument = typeArguments[match[1]];
+    if (typeArgument == null) {
+      return match[0]!;
+    }
+    final rendered = _renderType(typeArgument);
+    // `E?` bound to a nullable type stays singly nullable.
+    return match[2]!.isEmpty || rendered.endsWith('?')
+        ? rendered
+        : '$rendered?';
+  });
+}
+
+/// The library of [typeName] after [_substituteTypeArguments].
+String? _substitutedLibraryUri(
+  String typeName,
+  String? libraryUri,
+  Map<String, api_summary.ApiType> typeArguments,
+) {
+  final typeArgument = typeArguments[_stripTypeSuffixes(typeName)];
+  return typeArgument == null ? libraryUri : _libraryUriFromType(typeArgument);
+}
+
+ExecutableDeclaration _substituteExecutableTypeArguments(
+  ExecutableDeclaration declaration,
+  Map<String, api_summary.ApiType> typeArguments,
+) {
+  // The executable's own type parameters shadow those of its declaration.
+  final visibleTypeArguments = {
+    for (final entry in typeArguments.entries)
+      if (!declaration.typeParameterNames.contains(entry.key))
+        entry.key: entry.value,
+  };
+  if (visibleTypeArguments.isEmpty) {
+    return declaration;
+  }
+  return declaration.copyWith(
+    returnTypeName: _substituteTypeArguments(
+      declaration.returnTypeName,
+      visibleTypeArguments,
+    ),
+    returnTypeFullLibraryName: _substitutedLibraryUri(
+      declaration.returnTypeName,
+      declaration.returnTypeFullLibraryName,
+      visibleTypeArguments,
+    ),
+    parameters: [
+      for (final parameter in declaration.parameters)
+        parameter.copyWith(
+          typeName: _substituteTypeArguments(
+            parameter.typeName,
+            visibleTypeArguments,
+          ),
+          typeFullLibraryName: _substitutedLibraryUri(
+            parameter.typeName,
+            parameter.typeFullLibraryName,
+            visibleTypeArguments,
+          ),
+        ),
+    ],
+  );
+}
+
 String _stripTypeSuffixes(String typeName) {
   var value = typeName.trim();
   if (value.endsWith('?')) {

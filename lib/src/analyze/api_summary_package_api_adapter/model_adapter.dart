@@ -609,7 +609,10 @@ final class _ApiSummaryModelAdapter {
         );
         if (superClassKey != null) {
           final superClassDraft = flattenDraft(superClassKey);
-          flattened = flattened.flattenMixedInMembersFrom(superClassDraft);
+          flattened = flattened.flattenMixedInMembersFrom(
+            superClassDraft,
+            superClassType,
+          );
         }
       }
       for (final mixedInType in current.mixedInTypes) {
@@ -623,7 +626,10 @@ final class _ApiSummaryModelAdapter {
           continue;
         }
         final mixedInDraft = flattenDraft(mixedInKey);
-        flattened = flattened.flattenMixedInMembersFrom(mixedInDraft);
+        flattened = flattened.flattenMixedInMembersFrom(
+          mixedInDraft,
+          mixedInType,
+        );
       }
 
       activeKeys.remove(key);
