@@ -5,4 +5,9 @@ class ClassA {
   ClassB classB;
 
   ClassA(this.classB);
+
+  /// Has a private type in its signature.
+  void configure(_Options options) {}
 }
+
+class _Options {}

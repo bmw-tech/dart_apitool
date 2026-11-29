@@ -376,6 +376,8 @@ final class _ApiSummaryModelAdapter {
 
     // Existing diff semantics treat an input-position type as accepting any of
     // its base types too. Keep propagating that through the summarized hierarchy.
+    // Usages a type only has because one of its subtypes is an input.
+    final usagesViaSubtypes = <_DeclarationKey, Set<TypeUsage>>{};
     var propagatedInputToBaseTypes = true;
     while (propagatedInputToBaseTypes) {
       propagatedInputToBaseTypes = false;
@@ -393,12 +395,13 @@ final class _ApiSummaryModelAdapter {
           continue;
         }
         final usageCountBefore = _typeUsageCount(typeUsagesByDeclaration);
+        final baseTypeUsages = <_DeclarationKey, Set<TypeUsage>>{};
         for (final baseType in entry.value.baseTypes) {
           _recordTypeUsage(
             apiType: baseType,
             localDeclarationsByName: localDeclarationsByName,
             interfaceDrafts: interfaceDraftsWithAliasEntrypoints,
-            typeUsagesByDeclaration: typeUsagesByDeclaration,
+            typeUsagesByDeclaration: baseTypeUsages,
             kind: TypeUsageKind.input,
             referringElementName: _qualifiedElementName(
               entry.value.libraryUri,
@@ -406,6 +409,16 @@ final class _ApiSummaryModelAdapter {
             ),
             referringLibraryUri: entry.value.libraryUri,
           );
+        }
+        for (final MapEntry(:key, :value) in baseTypeUsages.entries) {
+          final knownUsages = typeUsagesByDeclaration.putIfAbsent(
+            key,
+            () => <TypeUsage>{},
+          );
+          usagesViaSubtypes
+              .putIfAbsent(key, () => <TypeUsage>{})
+              .addAll(value.difference(knownUsages));
+          knownUsages.addAll(value);
         }
         propagatedInputToBaseTypes =
             propagatedInputToBaseTypes ||
@@ -421,7 +434,14 @@ final class _ApiSummaryModelAdapter {
           // Keep hidden interfaces only when they are part of a public signature.
           final usages =
               typeUsagesByDeclaration[entry.key] ?? const <TypeUsage>{};
-          return usages.any((usage) => usage.kind != TypeUsageKind.hierarchy);
+          // A private interface is not part of a signature just because one
+          // of its subtypes is.
+          final signatureUsages = entry.value.name.startsWith('_')
+              ? usages.difference(usagesViaSubtypes[entry.key] ?? const {})
+              : usages;
+          return signatureUsages.any(
+            (usage) => usage.kind != TypeUsageKind.hierarchy,
+          );
         });
 
     return _AdaptedApiSummary(

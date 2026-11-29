@@ -258,6 +258,24 @@ void main() {
       };
     }
 
+    test(
+      'reports private declarations only if a signature uses them',
+      () async {
+        final usagesByName = await extractMissingExportBaseTypes();
+
+        // `_PrivateBase` is only a base type of `ClassB` while `_Options` is
+        // the type of a parameter
+        expect(
+          usagesByName.keys,
+          unorderedEquals(['ClassB', 'ClassC', '_Options']),
+        );
+        expect(usagesByName['_Options'], [
+          'class_a.dart::ClassA::configure::options',
+        ]);
+      },
+      timeout: integrationTestTimeout,
+    );
+
     test('reports every usage of a missing export once', () async {
       final usagesByName = await extractMissingExportBaseTypes();
 
