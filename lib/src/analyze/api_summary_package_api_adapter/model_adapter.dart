@@ -63,6 +63,7 @@ final class _ApiSummaryModelAdapter {
             hasSinglePublicEntrypoint: hasSinglePublicEntrypoint,
           ),
           typeHierarchy: typeHierarchy,
+          isEnum: library.enums.contains(declaration),
         );
         if (declaration.status == api_summary.ApiDeclarationStatus.referenced) {
           continue;
@@ -643,6 +644,7 @@ final class _ApiSummaryModelAdapter {
     required String libraryUri,
     required Set<String> entryPoints,
     required TypeHierarchy typeHierarchy,
+    required bool isEnum,
   }) {
     final executableDeclarations = <ExecutableDeclaration>[];
     final fieldAccumulators = <String, _FieldAccumulator>{};
@@ -717,7 +719,11 @@ final class _ApiSummaryModelAdapter {
         api_summary.ApiClassModifier.isAbstract,
       ),
       typeParameterNames: _typeParameterNames(declaration.typeParameters),
-      superTypeNames: baseTypes.map(_renderType).toSet(),
+      superTypeNames: {
+        ...baseTypes.map(_renderType),
+        // api_summary gives enums no supertype; every enum is an `Enum`.
+        if (isEnum) ...const ['Enum', 'Object'],
+      },
       executableDeclarations: executableDeclarations,
       fieldDeclarations: fieldAccumulators.values
           .map((field) => field.build())
