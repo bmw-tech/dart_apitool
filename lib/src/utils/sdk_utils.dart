@@ -5,8 +5,9 @@ import 'package:path/path.dart' as p;
 /// Checks whether [candidatePath] looks like a valid Dart SDK root directory.
 bool isValidDartSdkPath(String candidatePath) {
   if (candidatePath.isEmpty) return false;
-  final hasLibrariesJson =
-      File(p.join(candidatePath, 'lib', 'libraries.json')).existsSync();
+  final hasLibrariesJson = File(
+    p.join(candidatePath, 'lib', 'libraries.json'),
+  ).existsSync();
   final hasAllowedExperiments = File(
     p.join(candidatePath, 'lib', '_internal', 'allowed_experiments.json'),
   ).existsSync();
@@ -43,12 +44,7 @@ String? _sdkPathFromDartExecutable(String executablePath) {
   }
 
   // Flutter wrapper (`flutter/bin/dart` -> `flutter/bin/cache/dart-sdk`)
-  final flutterCacheSdk = p.join(
-    candidateSdk,
-    'bin',
-    'cache',
-    'dart-sdk',
-  );
+  final flutterCacheSdk = p.join(candidateSdk, 'bin', 'cache', 'dart-sdk');
   if (isValidDartSdkPath(flutterCacheSdk)) {
     return p.normalize(p.absolute(flutterCacheSdk));
   }
@@ -122,10 +118,7 @@ String? findDartExecutablePath({
   }
 
   final env = environment ?? Platform.environment;
-  final sdk = findDartSdkPath(
-    environment: env,
-    resolvedExecutable: exePath,
-  );
+  final sdk = findDartSdkPath(environment: env, resolvedExecutable: exePath);
   if (sdk != null) {
     final exe = p.join(sdk, 'bin', Platform.isWindows ? 'dart.exe' : 'dart');
     if (File(exe).existsSync()) {
@@ -152,7 +145,7 @@ Iterable<String> _executablePathsFromEnv(
   final separator = Platform.isWindows ? ';' : ':';
   final extensions = Platform.isWindows
       ? (env['PATHEXT']?.split(';').where((e) => e.isNotEmpty).toList() ??
-          const ['.exe', '.bat', '.cmd', ''])
+            const ['.exe', '.bat', '.cmd', ''])
       : const [''];
 
   for (final entry in pathEnv.split(separator)) {

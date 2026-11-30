@@ -11,8 +11,9 @@ Directory _createFakeSdk(Directory parent, String name) {
   final libDir = Directory(p.join(sdkDir.path, 'lib'))..createSync();
   File(p.join(libDir.path, 'libraries.json')).writeAsStringSync('{}');
   File(p.join(sdkDir.path, 'version')).writeAsStringSync('3.10.0');
-  File(p.join(binDir.path, Platform.isWindows ? 'dart.exe' : 'dart'))
-      .writeAsStringSync('');
+  File(
+    p.join(binDir.path, Platform.isWindows ? 'dart.exe' : 'dart'),
+  ).writeAsStringSync('');
   return sdkDir;
 }
 
@@ -140,10 +141,9 @@ void main() {
         ..createSync(recursive: true);
       final flutterBinDir = Directory(p.join(flutterRoot.path, 'bin'))
         ..createSync();
-      File(p.join(
-        flutterBinDir.path,
-        Platform.isWindows ? 'dart.exe' : 'dart',
-      )).writeAsStringSync('');
+      File(
+        p.join(flutterBinDir.path, Platform.isWindows ? 'dart.exe' : 'dart'),
+      ).writeAsStringSync('');
       final cachedSdk = _createFakeSdk(
         Directory(p.join(flutterBinDir.path, 'cache')),
         'dart-sdk',
