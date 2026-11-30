@@ -176,5 +176,44 @@ abstract class Sub<T> extends Base<void Function<U extends T>(U)> {}
         expect(accept.parameters[1].typeName, 'T1');
       },
     );
+
+    test(
+      'does not leak types referenced only by static members of a hidden base class',
+      () async {
+        final packageDir = Directory(p.join(tempDir.path, 'static_base_leak'));
+        final libDir = Directory(p.join(packageDir.path, 'lib'));
+        final srcDir = Directory(p.join(libDir.path, 'src'));
+        await srcDir.create(recursive: true);
+        await File(p.join(packageDir.path, 'pubspec.yaml')).writeAsString('''
+name: static_base_leak
+version: 1.0.0
+environment:
+  sdk: ^3.12.0
+''');
+        await File(p.join(srcDir.path, 'base.dart')).writeAsString('''
+class Hidden {}
+
+class Base {
+  static Hidden create() => Hidden();
+}
+
+class Public extends Base {}
+''');
+        await File(p.join(libDir.path, 'static_base_leak.dart')).writeAsString(
+          '''
+export 'src/base.dart' show Public;
+''',
+        );
+
+        final api = await PackageApiAnalyzer(
+          packagePath: packageDir.path,
+        ).analyzePrepared();
+        final missingNames = api
+            .rootDeclarationsWithoutEntryPointsAndVisibleOutsideTests
+            .map((d) => d.name)
+            .toSet();
+        expect(missingNames, isNot(contains('Hidden')));
+      },
+    );
   });
 }
