@@ -1,0 +1,3 @@
+class ExperimentalClass {
+  void keep() {}
+}

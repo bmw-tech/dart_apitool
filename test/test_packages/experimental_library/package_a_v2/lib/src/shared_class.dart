@@ -1,0 +1,3 @@
+class SharedClass {
+  void keep() {}
+}
