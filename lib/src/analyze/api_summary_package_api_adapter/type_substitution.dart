@@ -173,6 +173,7 @@ Iterable<String> _typeParameterNamesIn(api_summary.ApiType type) sync* {
     ):
       for (final nestedType in [
         returnType,
+        ...typeParameters.values.whereType<api_summary.ApiType>(),
         ...parameters.map((parameter) => parameter.type),
       ]) {
         yield* _typeParameterNamesIn(

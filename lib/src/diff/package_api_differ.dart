@@ -384,7 +384,10 @@ class PackageApiDiffer {
           oldExecutable.parameters,
           newExecutable.parameters,
           context,
-          isInterfaceRequired: isInterfaceRequired,
+          isInterfaceRequired:
+              (isInterfaceRequired ?? false) &&
+              !newExecutable.isStatic &&
+              newExecutable.type != ExecutableType.constructor,
           isExperimental: isExperimental,
           typeHierarchy: typeHierarchy,
         ),

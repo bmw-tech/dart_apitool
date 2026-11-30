@@ -865,7 +865,7 @@ final class _ApiSummaryModelAdapter {
     List<_SourceExecutableData> candidates,
   ) {
     String keyOf(_SourceExecutableData executable) =>
-        '${executable.declaration.kind.name}:${executable.declaration.name}';
+        '${executable.declaration.kind.name}:${_adaptExecutableName(executable.declaration)}';
     final ownKeys = draft.sourceExecutables.map(keyOf).toSet();
     final inherited = <String, List<_SourceExecutableData>>{};
     for (final candidate in candidates) {
@@ -1510,6 +1510,9 @@ final class _ApiSummaryModelAdapter {
       );
       if (_typeAliasTargets.containsKey(candidate)) {
         return candidate;
+      }
+      if (!_isOwnLibrary(normalizedLibraryUri)) {
+        return null;
       }
     }
     final candidates = _localTypeAliasesByName[bareTypeName];

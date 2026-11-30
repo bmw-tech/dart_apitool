@@ -5,7 +5,11 @@
 - breaking: drop legacy `@sealed` metadata handling; Dart language `sealed` remains supported through `api_summary`.
 - breaking: stop encoding import prefixes into declaration names. Duplicate referenced declarations now keep their plain declaration names.
 - feat: treat declarations that are only exported by `@experimental` libraries as experimental.
+- feat: include re-exported declarations from external dependencies and `@override` members in the analyzed public API.
 - fix: removing an experimental declaration is no longer reported as a breaking change.
+- fix: adding an optional parameter to a static method or constructor on a required interface is no longer reported as a breaking change.
+- fix: propagate input type usages through nested generic type arguments and track types referenced inside function types.
+- fix: stop inheriting static members from super types, keep dependency constraints for null-safe packages ending at `<3.0.0`, and resolve relative package config URIs when copying local packages.
 - fix: support Dart 3.13 primary constructors and shorthand factory constructors.
 - fix: require the breaking-change version bump when the new version is a pre-release.
 - fix: discard stale pub-cache build state before analyzing copied packages.
