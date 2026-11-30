@@ -22,7 +22,10 @@ void main() {
     late Directory tempDir;
 
     setUp(() {
-      tempDir = Directory.systemTemp.createTempSync('dart_apitool_sdk_test_');
+      final rawTemp = Directory.systemTemp.createTempSync(
+        'dart_apitool_sdk_test_',
+      );
+      tempDir = Directory(rawTemp.resolveSymbolicLinksSync());
     });
 
     tearDown(() {
