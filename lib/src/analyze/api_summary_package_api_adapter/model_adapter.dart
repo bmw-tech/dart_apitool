@@ -312,7 +312,7 @@ final class _ApiSummaryModelAdapter {
           continue;
         }
         _recordExecutableTypeUsages(
-          declaration: executable.declaration,
+          declaration: executable.memberDeclaration,
           localDeclarationsByName: localDeclarationsByName,
           interfaceDrafts: interfaceDraftsWithAliasEntrypoints,
           typeUsagesByDeclaration: typeUsagesByDeclaration,
@@ -622,7 +622,7 @@ final class _ApiSummaryModelAdapter {
         return current;
       }
 
-      var flattened = current;
+      final inheritedMembers = <_SourceExecutableData>[];
       for (final inheritedType in current.inheritedTypes) {
         final inheritedKey = _resolveDeclarationKey(
           typeName: _renderType(inheritedType),
@@ -631,14 +631,20 @@ final class _ApiSummaryModelAdapter {
           interfaceDrafts: interfaceDrafts,
         );
         if (inheritedKey != null) {
-          flattened = _inheritMembers(
-            flattened,
-            flattenDraft(inheritedKey),
+          final inherited = flattenDraft(inheritedKey);
+          final arguments = _typeArgumentsOf(
             inheritedType,
+            inherited.typeParameterNames,
+          );
+          inheritedMembers.addAll(
+            inherited.sourceExecutables.map(
+              (member) => member.inheritedWith(arguments),
+            ),
           );
         }
       }
 
+      final flattened = _inheritMembers(current, inheritedMembers);
       activeKeys.remove(key);
       flattenedDrafts[key] = flattened;
       return flattened;
@@ -852,54 +858,225 @@ final class _ApiSummaryModelAdapter {
     );
   }
 
-  /// Adds the members [draft] inherits from [superDraft], which it extends,
-  /// mixes in or implements as [superType].
+  /// Selects the combined inherited signatures, preserving explicit members
+  /// and joining accessors that come from different base types.
   _InterfaceDraft _inheritMembers(
     _InterfaceDraft draft,
-    _InterfaceDraft superDraft,
-    api_summary.ApiType superType,
+    List<_SourceExecutableData> candidates,
   ) {
     String keyOf(_SourceExecutableData executable) =>
         '${executable.declaration.kind.name}:${executable.declaration.name}';
     final ownKeys = draft.sourceExecutables.map(keyOf).toSet();
-    final typeArguments = _typeArgumentsOf(
-      superType,
-      superDraft.typeParameterNames,
-    );
-    final inheritedSourceExecutables = [
-      for (final executable in superDraft.sourceExecutables)
-        // Constructors and static members are not inherited.
-        if (executable.declaration.kind !=
-                api_summary.ApiExecutableKind.constructor &&
-            !executable.declaration.isStatic &&
-            !ownKeys.contains(keyOf(executable)))
-          executable.inheritedWith(typeArguments),
-    ];
-    if (inheritedSourceExecutables.isEmpty) {
-      return draft;
+    final inherited = <String, List<_SourceExecutableData>>{};
+    for (final candidate in candidates) {
+      if (candidate.declaration.kind ==
+              api_summary.ApiExecutableKind.constructor ||
+          candidate.declaration.isStatic ||
+          ownKeys.contains(keyOf(candidate))) {
+        continue;
+      }
+      inherited.putIfAbsent(keyOf(candidate), () => []).add(candidate);
     }
-
-    final inheritedMembers = _adaptMembers(
-      inheritedSourceExecutables
+    // Dart's combined interface uses a signature that is a subtype of every
+    // inherited signature. Choosing by declaration order loses narrower returns
+    // and wider parameters, including after generic substitution.
+    final selected = [
+      for (final members in inherited.values)
+        members.firstWhere(
+          (candidate) => members.every(
+            (other) => _isFunctionSubtype(
+              _functionType(candidate.memberDeclaration),
+              _functionType(other.memberDeclaration),
+            ),
+          ),
+          orElse: () => members.first,
+        ),
+    ];
+    final members = _adaptMembers(
+      [...draft.sourceExecutables, ...selected]
           .map((executable) => executable.memberDeclaration)
           .where((executable) => !_isObjectToStringOverride(executable)),
       relativePath: draft.relativePath,
     );
-    final executableNames = draft.executableDeclarations
-        .map((declaration) => declaration.name)
-        .toSet();
-    final fieldNames = draft.fieldDeclarations
-        .map((declaration) => declaration.name)
-        .toSet();
     return draft.withInheritedMembers(
-      executableDeclarations: inheritedMembers.executables
-          .where((declaration) => !executableNames.contains(declaration.name))
-          .toList(),
-      fieldDeclarations: inheritedMembers.fields
-          .where((declaration) => !fieldNames.contains(declaration.name))
-          .toList(),
-      sourceExecutables: inheritedSourceExecutables,
+      executableDeclarations: members.executables,
+      fieldDeclarations: members.fields,
+      sourceExecutables: selected,
     );
+  }
+
+  api_summary.ApiFunctionType _functionType(api_summary.ApiExecutable member) =>
+      api_summary.ApiFunctionType(
+        returnType: member.returnType,
+        parameters: member.parameters,
+        typeParameters: member.typeParameters,
+        isNullable: false,
+      );
+
+  bool _isFunctionSubtype(
+    api_summary.ApiFunctionType sub,
+    api_summary.ApiFunctionType sup,
+  ) {
+    if (sub.typeParameters.length != sup.typeParameters.length) return false;
+    // Generic methods may name their bound variables differently.
+    final occupiedNames = {
+      ..._typeParameterNamesIn(sub),
+      ..._typeParameterNamesIn(sup),
+    };
+    final canonicalNames = <String>[];
+    var index = 0;
+    while (canonicalNames.length < sub.typeParameters.length) {
+      final name = '#${index++}';
+      if (!occupiedNames.contains(name)) canonicalNames.add(name);
+    }
+    Map<String, api_summary.ApiType> variables(
+      api_summary.ApiFunctionType type,
+    ) => {
+      for (final (index, name) in type.typeParameters.keys.indexed)
+        name: api_summary.ApiTypeParameterType(
+          name: canonicalNames[index],
+          isNullable: false,
+        ),
+    };
+    final subVariables = variables(sub);
+    final supVariables = variables(sup);
+    final subBounds = sub.typeParameters.values.toList();
+    final supBounds = sup.typeParameters.values.toList();
+    for (var i = 0; i < subBounds.length; i++) {
+      final subBound = _substituteType(
+        subBounds[i] ?? _asNullable(_coreType('Object')),
+        subVariables,
+      );
+      final supBound = _substituteType(
+        supBounds[i] ?? _asNullable(_coreType('Object')),
+        supVariables,
+      );
+      if (!_isSummarySubtype(subBound, supBound) ||
+          !_isSummarySubtype(supBound, subBound)) {
+        return false;
+      }
+    }
+    if (!_isSummarySubtype(
+      _substituteType(sub.returnType, subVariables),
+      _substituteType(sup.returnType, supVariables),
+    )) {
+      return false;
+    }
+    final subPositional = sub.parameters.where((p) => !p.isNamed).toList();
+    final supPositional = sup.parameters.where((p) => !p.isNamed).toList();
+    if (subPositional.length < supPositional.length ||
+        subPositional.where((p) => !p.isOptionalPositional).length >
+            supPositional.where((p) => !p.isOptionalPositional).length) {
+      return false;
+    }
+    bool accepts(api_summary.ApiParameter sub, api_summary.ApiParameter sup) =>
+        _isSummarySubtype(
+          _substituteType(sup.type, supVariables),
+          _substituteType(sub.type, subVariables),
+        );
+    for (var i = 0; i < supPositional.length; i++) {
+      if (!accepts(subPositional[i], supPositional[i])) return false;
+    }
+    final subNamed = {
+      for (final p in sub.parameters.where((p) => p.isNamed)) p.name: p,
+    };
+    final supNamed = {
+      for (final p in sup.parameters.where((p) => p.isNamed)) p.name: p,
+    };
+    for (final parameter in subNamed.values.where((p) => p.isRequired)) {
+      if (!(supNamed[parameter.name]?.isRequired ?? false)) return false;
+    }
+    for (final parameter in supNamed.values) {
+      final accepted = subNamed[parameter.name];
+      if (accepted == null || !accepts(accepted, parameter)) return false;
+    }
+    return true;
+  }
+
+  /// Subtyping of summarized signatures, without resolving the package again.
+  bool _isSummarySubtype(api_summary.ApiType sub, api_summary.ApiType sup) {
+    bool nullable(api_summary.ApiType type) => switch (type) {
+      api_summary.ApiDynamicType() || api_summary.ApiVoidType() => true,
+      api_summary.ApiInterfaceType(name: 'Null', libraryUri: 'dart:core') =>
+        true,
+      api_summary.ApiInterfaceType(:final isNullable) ||
+      api_summary.ApiTypeParameterType(:final isNullable) ||
+      api_summary.ApiFunctionType(:final isNullable) ||
+      api_summary.ApiRecordType(:final isNullable) => isNullable,
+    };
+    if (sup is api_summary.ApiDynamicType || sup is api_summary.ApiVoidType) {
+      return true;
+    }
+    if (sup is api_summary.ApiInterfaceType &&
+        sup.libraryUri == 'dart:core' &&
+        sup.name == 'Object' &&
+        (sup.isNullable || !nullable(sub))) {
+      return true;
+    }
+    if (sub is api_summary.ApiInterfaceType && sub.libraryUri == 'dart:core') {
+      if (sub.name == 'Never') return !sub.isNullable || nullable(sup);
+      if (sub.name == 'Null') return nullable(sup);
+    }
+    if (nullable(sub) && !nullable(sup)) return false;
+    if (sub is api_summary.ApiTypeParameterType &&
+        sup is api_summary.ApiTypeParameterType) {
+      return sub.name == sup.name;
+    }
+    if (sup is api_summary.ApiInterfaceType &&
+        sup.libraryUri == 'dart:core' &&
+        ((sup.name == 'Function' && sub is api_summary.ApiFunctionType) ||
+            (sup.name == 'Record' && sub is api_summary.ApiRecordType))) {
+      return true;
+    }
+    if (sub is api_summary.ApiFunctionType &&
+        sup is api_summary.ApiFunctionType) {
+      return _isFunctionSubtype(sub, sup);
+    }
+    if (sub is api_summary.ApiRecordType && sup is api_summary.ApiRecordType) {
+      if (sub.positionalFields.length != sup.positionalFields.length ||
+          sub.namedFields.length != sup.namedFields.length) {
+        return false;
+      }
+      for (var i = 0; i < sub.positionalFields.length; i++) {
+        if (!_isSummarySubtype(
+          sub.positionalFields[i],
+          sup.positionalFields[i],
+        )) {
+          return false;
+        }
+      }
+      final fields = {
+        for (final field in sub.namedFields) field.name: field.type,
+      };
+      return sup.namedFields.every(
+        (field) =>
+            fields.containsKey(field.name) &&
+            _isSummarySubtype(fields[field.name]!, field.type),
+      );
+    }
+    if (sub is! api_summary.ApiInterfaceType ||
+        sup is! api_summary.ApiInterfaceType) {
+      return false;
+    }
+    bool matches(api_summary.ApiInterfaceType candidate) =>
+        candidate.name == sup.name &&
+        _normalizeLibraryUri(candidate.libraryUri) ==
+            _normalizeLibraryUri(sup.libraryUri) &&
+        candidate.typeArguments.length == sup.typeArguments.length &&
+        candidate.typeArguments.indexed.every(
+          (entry) => _isSummarySubtype(entry.$2, sup.typeArguments[entry.$1]),
+        );
+    if (matches(sub)) return true;
+    final uri = _normalizeLibraryUri(sub.libraryUri);
+    if (uri == null) return false;
+    final key = _DeclarationKey(name: sub.name, libraryUri: uri);
+    final declaration = _classLikeDeclarations[key]?.declaration;
+    if (declaration == null) return false;
+    final arguments = _typeArgumentsOf(sub, declaration.typeParameters.keys);
+    return _allSuperTypes(key).any((type) {
+      final bound = _substituteType(type, arguments);
+      return bound is api_summary.ApiInterfaceType && matches(bound);
+    });
   }
 
   /// The types [declaration] directly extends, implements or mixes in.

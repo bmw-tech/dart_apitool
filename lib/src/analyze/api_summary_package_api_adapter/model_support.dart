@@ -134,11 +134,8 @@ final class _InterfaceDraft {
       isAbstract: isAbstract,
       typeParameterNames: typeParameterNames,
       superTypeNames: superTypeNames,
-      executableDeclarations: [
-        ...this.executableDeclarations,
-        ...executableDeclarations,
-      ],
-      fieldDeclarations: [...this.fieldDeclarations, ...fieldDeclarations],
+      executableDeclarations: executableDeclarations,
+      fieldDeclarations: fieldDeclarations,
       entryPoints: entryPoints,
       relativePath: relativePath,
       libraryUri: libraryUri,
