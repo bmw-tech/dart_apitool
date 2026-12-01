@@ -6,6 +6,10 @@
 - breaking: stop encoding import prefixes into declaration names. Duplicate referenced declarations now keep their plain declaration names.
 - feat: treat declarations that are only exported by `@experimental` libraries as experimental.
 - fix: removing an experimental declaration is no longer reported as a breaking change.
+- fix: include `Enum` and `Object` in super types, apply generic type arguments to inherited members, and inherit members from implemented interfaces.
+- fix: resolve field types from getters, deduplicate missing-export usages, and stop resolving external types to same-name local declarations or typedefs.
+- fix: flip usage kind for callback parameters and exempt static methods and constructors on required interfaces when adding optional parameters.
+- fix: stop inheriting or leaking static members from base types, resolve relative package config URIs when copying local packages, and keep dependency constraints for null-safe packages ending at `<3.0.0` (falling back to loosened constraints only if `pub get` fails).
 - fix: support Dart 3.13 primary constructors and shorthand factory constructors.
 - fix: require the breaking-change version bump when the new version is a pre-release.
 - fix: discard stale pub-cache build state before analyzing copied packages.

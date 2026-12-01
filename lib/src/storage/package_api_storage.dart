@@ -32,6 +32,8 @@ abstract class PackageApiStorage {
                 'usages': e.typeUsages
                     .where((tu) => !tu.isVisibleForTesting)
                     .map((tu) => tu.referringElementName)
+                    // one element can use a type in more than one way
+                    .toSet()
                     .toList(),
               'name': e.name,
             },

@@ -55,6 +55,37 @@ void main() {
         );
       });
     });
+    group('changing a class into an enum', () {
+      late PackageApiDiffResult diffResult;
+      setUp(() async {
+        diffResult = PackageApiDiffer().diff(
+          oldApi: await packageAWithEnumCtorAndToString.analyzePrepared(),
+          newApi: await packageAWithoutEnumCtorAndToString.analyzePrepared(),
+        );
+      });
+      test('adds the Enum super type without removing Object', () {
+        final superTypeChanges = diffResult.apiChanges
+            .where(
+              (c) =>
+                  c.affectedDeclaration?.name == 'Kind' &&
+                  c.changeDescription.contains('Super Type'),
+            )
+            .toList();
+        expect(
+          superTypeChanges.map((c) => c.changeDescription),
+          equals(['Super Type "Enum" added']),
+        );
+        expect(superTypeChanges.single.isBreaking, isFalse);
+      });
+      test('accepts Enum where the class was accepted', () {
+        final parameterChange = diffResult.apiChanges.singleWhere(
+          (c) =>
+              c.changeDescription ==
+              'Type of parameter "kind" changed. Kind -> Enum',
+        );
+        expect(parameterChange.isBreaking, isFalse);
+      });
+    });
     group('adding ctor and toString', () {
       late PackageApiDiffResult diffResult;
       setUp(() async {

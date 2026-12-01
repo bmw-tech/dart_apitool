@@ -220,11 +220,9 @@ dependencies:
     path: $forDirectory
 $potentialFlutterDependency
 ''');
-    final needsCompatiblePubspec = _needsPubGetCompatiblePubspec(
-      forDirectoryPubspec,
-    );
+    var rewrotePubspec = false;
     try {
-      if (needsCompatiblePubspec) {
+      if (_needsPubGetCompatiblePubspec(forDirectoryPubspec)) {
         // Some historic pub packages cannot be resolved by a modern SDK because
         // their original SDK lower bound is pre-null-safety. Loosen only the temp
         // copy used for dependency resolution; restore it before analysis so API
@@ -234,13 +232,35 @@ $potentialFlutterDependency
           originalPubspecContent,
           forDirectoryPubspec,
         );
+        rewrotePubspec = true;
       }
-      await DartInteraction.runDartOrFlutterCommand(
-        tempPackagePath,
-        args: ['pub', 'get'],
-        stdoutSession: stdoutSession,
-        forceUseFlutterTool: forceUseFlutterTool,
-      );
+      try {
+        await DartInteraction.runDartOrFlutterCommand(
+          tempPackagePath,
+          args: ['pub', 'get'],
+          stdoutSession: stdoutSession,
+          forceUseFlutterTool: forceUseFlutterTool,
+        );
+      } catch (_) {
+        if (rewrotePubspec) {
+          rethrow;
+        }
+        // Fallback: if strict dependency constraints fail to solve (e.g. a
+        // null-safe `<3.0.0` package whose dependencies only resolve to
+        // pre-null-safety versions), loosen hosted constraints and retry once.
+        await _writePubGetCompatiblePubspec(
+          forDirectoryPubspecFile,
+          originalPubspecContent,
+          forDirectoryPubspec,
+        );
+        rewrotePubspec = true;
+        await DartInteraction.runDartOrFlutterCommand(
+          tempPackagePath,
+          args: ['pub', 'get'],
+          stdoutSession: stdoutSession,
+          forceUseFlutterTool: forceUseFlutterTool,
+        );
+      }
       await DartInteraction.transferPackageConfig(
         fromPackage: tempPackagePath,
         toPackage: forDirectory,
@@ -251,7 +271,7 @@ $potentialFlutterDependency
         ),
       );
     } finally {
-      if (needsCompatiblePubspec) {
+      if (rewrotePubspec) {
         await forDirectoryPubspecFile.writeAsString(originalPubspecContent);
       }
       await Directory(tempDirectory.path).delete(recursive: true);
@@ -260,8 +280,32 @@ $potentialFlutterDependency
 
   static bool _needsPubGetCompatiblePubspec(Pubspec pubspec) {
     final sdkConstraint = pubspec.environment['sdk'];
+    if (sdkConstraint == null) {
+      return false;
+    }
     final currentSdkVersion = Version.parse(Platform.version.split(' ').first);
-    return sdkConstraint != null && !sdkConstraint.allows(currentSdkVersion);
+    var effectiveConstraint = sdkConstraint;
+    // Dart 3 resolves a null safe package with an upper bound of `<3.0.0` as
+    // if it was `<4.0.0`. Loosening its dependencies would only resolve other
+    // versions of them than the package can be used with.
+    if (sdkConstraint case VersionRange(
+      :final min?,
+      :final max?,
+      includeMax: false,
+    )) {
+      final isNullSafe = Version(min.major, min.minor, 0) >= Version(2, 12, 0);
+      final endsAtDart3 =
+          Version(max.major, max.minor, max.patch) == Version(3, 0, 0);
+      if (isNullSafe && endsAtDart3) {
+        effectiveConstraint = VersionRange(
+          min: min,
+          includeMin: sdkConstraint.includeMin,
+          max: Version(4, 0, 0),
+          includeMax: false,
+        );
+      }
+    }
+    return !effectiveConstraint.allows(currentSdkVersion);
   }
 
   static Future<void> _writePubGetCompatiblePubspec(

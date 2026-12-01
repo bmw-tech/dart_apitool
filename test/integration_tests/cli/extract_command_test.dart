@@ -231,6 +231,86 @@ void main() {
         'package_a/types/class_b.dart::ClassB::getClassD',
       ]);
     }, timeout: integrationTestTimeout);
+
+    Future<Map<String, List<dynamic>>> extractMissingExportBaseTypes() async {
+      final tempDir = await Directory.systemTemp.createTemp();
+      final tempFilePath = path.join(tempDir.path, 'extract_base_types.json');
+      final exitCode = await runner.run([
+        'extract',
+        '--input',
+        path.join(
+          'test',
+          'test_packages',
+          'missing_export_base_types',
+          'package_a',
+        ),
+        '--output',
+        tempFilePath,
+      ]);
+      expect(exitCode, 0);
+
+      final jsonReport = jsonDecode(await File(tempFilePath).readAsString());
+      await tempDir.delete(recursive: true);
+
+      return {
+        for (final missingEntryPoint in jsonReport['missingEntryPoints'])
+          missingEntryPoint['name']: missingEntryPoint['usages'],
+      };
+    }
+
+    test('reports declarations only if a signature uses them', () async {
+      final usagesByName = await extractMissingExportBaseTypes();
+
+      // `_PrivateBase` and `ClassC` are only base types of `ClassB` while
+      // `_Options` is the type of a parameter
+      expect(
+        usagesByName.keys,
+        unorderedEquals(['ClassB', 'ClassD', 'ClassE', 'Duration', '_Options']),
+      );
+      expect(usagesByName['_Options'], [
+        'class_a.dart::ClassA::configure::options',
+      ]);
+    }, timeout: integrationTestTimeout);
+
+    test('names an inherited member after the type declaring it', () async {
+      final usagesByName = await extractMissingExportBaseTypes();
+
+      expect(usagesByName['ClassD'], [
+        'class_b.dart::_PrivateBase::use::classD',
+      ]);
+    }, timeout: integrationTestTimeout);
+
+    test(
+      'tells a type apart from one of `dart:core` with the same name',
+      () async {
+        final usagesByName = await extractMissingExportBaseTypes();
+
+        expect(usagesByName['Duration'], [
+          'class_b.dart::ClassB::localDuration',
+        ]);
+      },
+      timeout: integrationTestTimeout,
+    );
+
+    test('reports types used by members of base types', () async {
+      final usagesByName = await extractMissingExportBaseTypes();
+
+      // `ClassC` itself is only implemented
+      expect(usagesByName['ClassE'], ['class_b.dart::ClassC::classE']);
+    }, timeout: integrationTestTimeout);
+
+    test('reports every usage of a missing export once', () async {
+      final usagesByName = await extractMissingExportBaseTypes();
+
+      // the field `classB` both reads and writes the type
+      expect(
+        usagesByName['ClassB'],
+        unorderedEquals([
+          'class_a.dart::ClassA::classB',
+          'class_a.dart::ClassA::new::classB',
+        ]),
+      );
+    }, timeout: integrationTestTimeout);
     test(
       'Can handle ffigen dependency overrides correctly (pub ref)',
       () async {
