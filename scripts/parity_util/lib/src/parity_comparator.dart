@@ -230,13 +230,12 @@ abstract final class ParityComparator {
 
     final superDiffs = <String>[];
     final memberDiffs = <String>[];
-    final commonIfaces = o.interfacesByName.keys
-        .toSet()
-        .intersection(
-          n.interfacesByName.keys.toSet(),
-        )
-        .toList()
-      ..sort();
+    final commonIfaces =
+        o.interfacesByName.keys
+            .toSet()
+            .intersection(n.interfacesByName.keys.toSet())
+            .toList()
+          ..sort();
 
     for (final name in commonIfaces) {
       final oi = o.interfacesByName[name]!;

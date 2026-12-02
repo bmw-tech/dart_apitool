@@ -30,7 +30,8 @@ final class CompareCommand extends Command<int> {
       ..addOption(
         'candidate',
         abbr: 'c',
-        help: 'Path to the candidate dart_apitool checkout (defaults to the '
+        help:
+            'Path to the candidate dart_apitool checkout (defaults to the '
             'repository root).',
       )
       ..addOption(
@@ -52,7 +53,8 @@ final class CompareCommand extends Command<int> {
       )
       ..addOption(
         'cache-dir',
-        help: 'Directory for cached baseline worktrees, ecosystem repo, and '
+        help:
+            'Directory for cached baseline worktrees, ecosystem repo, and '
             'baseline outputs (defaults to <repo>/.dart_tool/parity_cache).',
       )
       ..addFlag(
@@ -62,7 +64,8 @@ final class CompareCommand extends Command<int> {
       )
       ..addOption(
         'targets-file',
-        help: 'Path to a custom targets JSON manifest (defaults to '
+        help:
+            'Path to a custom targets JSON manifest (defaults to '
             'scripts/parity_util/targets.json).',
       )
       ..addOption(
@@ -87,7 +90,8 @@ final class CompareCommand extends Command<int> {
     final compareExtracts = results.flag('extract');
     final refreshBaseline = results.flag('refresh-baseline');
     final failOnDiff = results.flag('fail-on-diff');
-    final cacheDir = results.option('cache-dir') ??
+    final cacheDir =
+        results.option('cache-dir') ??
         p.join(repoRoot, '.dart_tool', 'parity_cache');
     final targetsFile = File(
       results.option('targets-file') ??
@@ -134,7 +138,11 @@ final class CompareCommand extends Command<int> {
       for (final r in comparisonResults) {
         buffer.writeln(
           '${r.target.name} (${r.target.suite}): '
-          '${r.error != null ? 'ERROR' : r.isExactMatch ? 'EXACT MATCH' : 'DIFF'}',
+          '${r.error != null
+              ? 'ERROR'
+              : r.isExactMatch
+              ? 'EXACT MATCH'
+              : 'DIFF'}',
         );
         if (r.error != null) buffer.writeln('  ${r.error}');
         for (final l in r.diffLines) {

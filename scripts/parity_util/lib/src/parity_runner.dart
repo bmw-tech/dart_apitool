@@ -109,10 +109,12 @@ final class ParityRunner {
     required Directory candidateOutDir,
   }) async {
     final safeName = _sanitize(target.name);
-    final baseDiffFile =
-        File(p.join(baselineOutDir.path, '${safeName}_diff.json'));
-    final candDiffFile =
-        File(p.join(candidateOutDir.path, '${safeName}_diff.json'));
+    final baseDiffFile = File(
+      p.join(baselineOutDir.path, '${safeName}_diff.json'),
+    );
+    final candDiffFile = File(
+      p.join(candidateOutDir.path, '${safeName}_diff.json'),
+    );
 
     if (refreshBaseline || !baseDiffFile.existsSync()) {
       final r = await _runApiTool(
@@ -160,7 +162,8 @@ final class ParityRunner {
     if (candDiffResult.exitCode != 0) {
       return TargetComparisonResult(
         target: target,
-        error: 'Candidate diff failed (exit ${candDiffResult.exitCode}): '
+        error:
+            'Candidate diff failed (exit ${candDiffResult.exitCode}): '
             '${_tail(candDiffResult.stderr)}',
       );
     }
@@ -205,7 +208,8 @@ final class ParityRunner {
         return TargetComparisonResult(
           target: target,
           diffLines: diffLines,
-          error: 'Candidate extract failed (exit ${candExtResult.exitCode}): '
+          error:
+              'Candidate extract failed (exit ${candExtResult.exitCode}): '
               '${_tail(candExtResult.stderr)}',
         );
       }
@@ -256,11 +260,11 @@ final class ParityRunner {
     }
 
     // Resolve git ref to a commit SHA so cached worktrees & outputs are exact.
-    final revParse = await Process.run(
-      'git',
-      ['rev-parse', '--verify', '$spec^{commit}'],
-      workingDirectory: repoRoot,
-    );
+    final revParse = await Process.run('git', [
+      'rev-parse',
+      '--verify',
+      '$spec^{commit}',
+    ], workingDirectory: repoRoot);
     if (revParse.exitCode != 0) {
       throw StateError(
         'Baseline "$spec" is neither an existing dart_apitool directory nor a '
@@ -274,19 +278,20 @@ final class ParityRunner {
     if (!File(p.join(worktreeDir.path, 'bin', 'main.dart')).existsSync()) {
       worktreeDir.parent.createSync(recursive: true);
       output.writeln('Preparing baseline worktree for $spec ($shortSha)...');
-      final add = await Process.run(
-        'git',
-        ['worktree', 'add', '--detach', worktreeDir.path, sha],
-        workingDirectory: repoRoot,
-      );
+      final add = await Process.run('git', [
+        'worktree',
+        'add',
+        '--detach',
+        worktreeDir.path,
+        sha,
+      ], workingDirectory: repoRoot);
       if (add.exitCode != 0) {
         throw StateError('Failed to create git worktree: ${add.stderr}');
       }
-      final pubGet = await Process.run(
-        Platform.resolvedExecutable,
-        ['pub', 'get'],
-        workingDirectory: worktreeDir.path,
-      );
+      final pubGet = await Process.run(Platform.resolvedExecutable, [
+        'pub',
+        'get',
+      ], workingDirectory: worktreeDir.path);
       if (pubGet.exitCode != 0) {
         throw StateError(
           'dart pub get failed in baseline worktree: ${pubGet.stderr}',
@@ -307,16 +312,13 @@ final class ParityRunner {
       return ecoDir.path;
     }
     output.writeln('Cloning dart-lang/ecosystem into ${ecoDir.path}...');
-    final clone = await Process.run(
-      'git',
-      [
-        'clone',
-        '--depth',
-        '1',
-        'https://github.com/dart-lang/ecosystem.git',
-        ecoDir.path,
-      ],
-    );
+    final clone = await Process.run('git', [
+      'clone',
+      '--depth',
+      '1',
+      'https://github.com/dart-lang/ecosystem.git',
+      ecoDir.path,
+    ]);
     if (clone.exitCode != 0) {
       throw StateError('Failed to clone dart-lang/ecosystem: ${clone.stderr}');
     }
@@ -328,11 +330,10 @@ final class ParityRunner {
     required List<String> args,
   }) {
     final binPath = p.join(checkoutDir, 'bin', 'main.dart');
-    return Process.run(
-      Platform.resolvedExecutable,
-      [binPath, ...args],
-      workingDirectory: checkoutDir,
-    );
+    return Process.run(Platform.resolvedExecutable, [
+      binPath,
+      ...args,
+    ], workingDirectory: checkoutDir);
   }
 
   static String _sanitize(String value) =>
