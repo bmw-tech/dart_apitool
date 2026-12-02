@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:cli_util/cli_util.dart' as cli_util;
 import 'package:lumberdash/lumberdash.dart';
 import 'package:pubspec_parse/pubspec_parse.dart';
 import 'package:path/path.dart' as path;
@@ -170,7 +171,8 @@ abstract class DartInteraction {
   }
 
   static String _getDartExecutablePath() {
-    return path.normalize(path.absolute(Platform.resolvedExecutable));
+    return cli_util.dartExecutable ??
+        (Platform.isWindows ? 'dart.exe' : 'dart');
   }
 
   static Future<String?> _findFlutterExecutablePath() async {
