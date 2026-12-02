@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:cli_util/cli_util.dart' as cli_util;
 import 'package:lumberdash/lumberdash.dart';
 import 'package:pubspec_parse/pubspec_parse.dart';
 import 'package:path/path.dart' as path;
@@ -9,7 +10,6 @@ import 'package:path/path.dart' as path;
 import 'package:package_config/package_config.dart' as package_config;
 
 import '../errors/errors.dart';
-import '../utils/sdk_utils.dart';
 import '../utils/utils.dart';
 import 'package_tooling.dart';
 
@@ -166,11 +166,8 @@ abstract class DartInteraction {
   }
 
   static String _getDartExecutablePath() {
-    final dartExecutable = findDartExecutablePath();
-    if (dartExecutable != null) {
-      return dartExecutable;
-    }
-    return Platform.isWindows ? 'dart.exe' : 'dart';
+    return cli_util.dartExecutable ??
+        (Platform.isWindows ? 'dart.exe' : 'dart');
   }
 
   static Future<String?> _findFlutterExecutablePath() async {
