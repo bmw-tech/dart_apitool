@@ -1,0 +1,15 @@
+name: parity_util
+description: Parity comparison CLI for validating dart_apitool behavior across versions on real-world packages.
+version: 0.0.1
+publish_to: none
+
+environment:
+  sdk: ^3.5.0
+
+dependencies:
+  args: ^2.5.0
+  path: ^1.9.0
+
+dev_dependencies:
+  lints: ^5.0.0
+  test: ^1.25.0
