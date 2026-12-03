@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:api_summary/api_summary.dart' as api_summary;
 import 'package:dart_apitool/api_tool.dart';
+import 'package:lumberdash/lumberdash.dart';
 import 'package:path/path.dart' as path;
 import 'package:pub_semver/pub_semver.dart';
 import 'package:pubspec_parse/pubspec_parse.dart';
@@ -10,6 +11,7 @@ import 'constraints/android_platform_constraints_helper.dart';
 import 'constraints/ios_platform_contraints_helper.dart';
 import 'dependencies/package_dependencies_helper.dart';
 
+part 'api_summary_package_api_adapter/internal_filter.dart';
 part 'api_summary_package_api_adapter/model_adapter.dart';
 part 'api_summary_package_api_adapter/model_support.dart';
 part 'api_summary_package_api_adapter/type_rendering.dart';
@@ -83,7 +85,7 @@ final class ApiSummaryPackageApiAdapter {
       packageName: pubSpec.name,
       packagePath: normalizedProjectPath,
       doConsiderNonSrcAsEntryPoints: doConsiderNonSrcAsEntryPoints,
-    ).adapt(summary);
+    ).adapt(_withoutInternalDeclarations(summary));
 
     final androidPlatformConstraints = doAnalyzePlatformConstraints
         ? await AndroidPlatformConstraintsHelper.getAndroidPlatformConstraints(

@@ -197,30 +197,17 @@ abstract class PubInteraction {
     final packageName = forDirectoryPubspec.name;
     final isFlutter = PackageTooling.isFlutterPackage(forDirectoryPubspec);
 
-    String potentialFlutterDependency = isFlutter
-        ? '''
-  flutter:
-    sdk: flutter
-'''
-        : '';
-
     final tempDirectory = Directory.systemTemp.createTempSync();
     final tempPackagePath = path.join(tempDirectory.path, 'temp_package');
     final tempPackagePubspecPath = path.join(tempPackagePath, 'pubspec.yaml');
     Directory(tempPackagePath).createSync(recursive: true);
-    File(tempPackagePubspecPath).writeAsStringSync('''
-name: temp_package
-version: 0.0.1
-publish_to: none
-
-environment:
-  sdk: '>=3.5.0 <4.0.0'
-
-dependencies:
-  $packageName:
-    path: $forDirectory
-$potentialFlutterDependency
-''');
+    File(tempPackagePubspecPath).writeAsStringSync(
+      tempPackagePubspec(
+        packageName: packageName,
+        packagePath: forDirectory,
+        isFlutter: isFlutter,
+      ),
+    );
     var rewrotePubspec = false;
     try {
       if (_needsPubGetCompatiblePubspec(forDirectoryPubspec)) {
@@ -260,12 +247,16 @@ $potentialFlutterDependency
           forDirectoryPubspec,
         );
         rewrotePubspec = true;
-        await DartInteraction.runDartOrFlutterCommand(
-          tempPackagePath,
-          args: ['pub', 'get'],
-          stdoutSession: stdoutSession,
-          forceUseFlutterTool: forceUseFlutterTool,
-        );
+        try {
+          await DartInteraction.runDartOrFlutterCommand(
+            tempPackagePath,
+            args: ['pub', 'get'],
+            stdoutSession: stdoutSession,
+            forceUseFlutterTool: forceUseFlutterTool,
+          );
+        } on RunDartError catch (retryError) {
+          throw combinedFallbackError(error, retryError);
+        }
       }
       await DartInteraction.transferPackageConfig(
         fromPackage: tempPackagePath,
@@ -284,9 +275,65 @@ $potentialFlutterDependency
     }
   }
 
+  /// The pubspec of the temporary package that depends on the package at
+  /// [packagePath] to resolve its dependencies.
+  ///
+  /// The package is also added as a dependency override, so that its own
+  /// dependencies can depend back on it (e.g. `dio` and `dio_web_adapter`)
+  /// without requiring it from a hosted source.
+  @visibleForTesting
+  static String tempPackagePubspec({
+    required String packageName,
+    required String packagePath,
+    required bool isFlutter,
+  }) {
+    final flutterDependency = isFlutter
+        ? '''
+  flutter:
+    sdk: flutter
+'''
+        : '';
+    return '''
+name: temp_package
+version: 0.0.1
+publish_to: none
+
+environment:
+  sdk: '>=3.5.0 <4.0.0'
+
+dependencies:
+  $packageName:
+    path: $packagePath
+$flutterDependency
+dependency_overrides:
+  $packageName:
+    path: $packagePath
+''';
+  }
+
+  /// The exit code `dart pub` and `flutter pub` use for version solving
+  /// failures. Unavailable packages also report "version solving failed", but
+  /// exit with 69, and loosening constraints cannot fix them.
+  static const _versionSolvingFailedExitCode = 1;
+
   @visibleForTesting
   static bool isVersionSolvingFailure(RunDartError error) =>
+      error.exitCode == _versionSolvingFailedExitCode &&
       error.message.toLowerCase().contains('version solving failed');
+
+  /// The error to report if `pub get` failed with both the package's own and
+  /// the loosened dependency constraints.
+  @visibleForTesting
+  static RunDartError combinedFallbackError(
+    RunDartError strictError,
+    RunDartError retryError,
+  ) => RunDartError(
+    'pub get failed with the package\'s dependency constraints:\n'
+    '${strictError.message}\n'
+    'Retrying with loosened dependency constraints failed as well:\n'
+    '${retryError.message}',
+    exitCode: retryError.exitCode,
+  );
 
   static bool _needsPubGetCompatiblePubspec(Pubspec pubspec) {
     final sdkConstraint = pubspec.environment['sdk'];
