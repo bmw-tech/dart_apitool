@@ -260,12 +260,16 @@ $potentialFlutterDependency
           forDirectoryPubspec,
         );
         rewrotePubspec = true;
-        await DartInteraction.runDartOrFlutterCommand(
-          tempPackagePath,
-          args: ['pub', 'get'],
-          stdoutSession: stdoutSession,
-          forceUseFlutterTool: forceUseFlutterTool,
-        );
+        try {
+          await DartInteraction.runDartOrFlutterCommand(
+            tempPackagePath,
+            args: ['pub', 'get'],
+            stdoutSession: stdoutSession,
+            forceUseFlutterTool: forceUseFlutterTool,
+          );
+        } on RunDartError catch (retryError) {
+          throw combinedFallbackError(error, retryError);
+        }
       }
       await DartInteraction.transferPackageConfig(
         fromPackage: tempPackagePath,
@@ -284,9 +288,29 @@ $potentialFlutterDependency
     }
   }
 
+  /// The exit code `dart pub` and `flutter pub` use for version solving
+  /// failures. Unavailable packages also report "version solving failed", but
+  /// exit with 69, and loosening constraints cannot fix them.
+  static const _versionSolvingFailedExitCode = 1;
+
   @visibleForTesting
   static bool isVersionSolvingFailure(RunDartError error) =>
+      error.exitCode == _versionSolvingFailedExitCode &&
       error.message.toLowerCase().contains('version solving failed');
+
+  /// The error to report if `pub get` failed with both the package's own and
+  /// the loosened dependency constraints.
+  @visibleForTesting
+  static RunDartError combinedFallbackError(
+    RunDartError strictError,
+    RunDartError retryError,
+  ) => RunDartError(
+    'pub get failed with the package\'s dependency constraints:\n'
+    '${strictError.message}\n'
+    'Retrying with loosened dependency constraints failed as well:\n'
+    '${retryError.message}',
+    exitCode: retryError.exitCode,
+  );
 
   static bool _needsPubGetCompatiblePubspec(Pubspec pubspec) {
     final sdkConstraint = pubspec.environment['sdk'];

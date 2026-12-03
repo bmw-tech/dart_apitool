@@ -165,6 +165,8 @@ abstract class DartInteraction {
         stdoutSession: stdoutSession,
         runInShell: runInShell ?? false,
       );
+    } on SubProcessException catch (e) {
+      throw RunDartError(e.toString(), exitCode: e.exitCode);
     } catch (e) {
       throw RunDartError(e.toString());
     }

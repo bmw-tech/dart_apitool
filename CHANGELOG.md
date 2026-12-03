@@ -9,7 +9,8 @@
 - fix: include `Enum` and `Object` in super types, apply generic type arguments to inherited members, and inherit members from implemented interfaces.
 - fix: resolve field types from getters, deduplicate missing-export usages, and stop resolving external types to same-name local declarations or typedefs.
 - fix: flip usage kind for callback parameters and exempt static methods and constructors on required interfaces when adding optional parameters.
-- fix: stop inheriting or leaking static members from base types, resolve relative package config URIs when copying local packages, and keep dependency constraints for null-safe packages ending at `<3.0.0` (falling back to loosened constraints only if `pub get` fails).
+- fix: stop inheriting or leaking static members from base types, resolve relative package config URIs when copying local packages, and keep dependency constraints for null-safe packages ending at `<3.0.0` (falling back to loosened constraints only if `pub get` fails to solve versions, and reporting both errors if that fails too).
+- fix: resolve members inherited from several interfaces to Dart's combined member signature, including `FutureOr` returns and type parameter bounds, regardless of the order the interfaces are listed in.
 - fix: support Dart 3.13 primary constructors and shorthand factory constructors.
 - fix: require the breaking-change version bump when the new version is a pre-release.
 - fix: discard stale pub-cache build state before analyzing copied packages.
