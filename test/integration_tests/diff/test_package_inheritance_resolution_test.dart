@@ -34,39 +34,57 @@ void main() {
     expect(added.isBreaking, isTrue);
   });
 
-  test(
-    'first-wins inheritance picks the first declared interface signature',
-    () {
-      final combined = declaration(oldApi, 'Combined');
-      expect(
-        combined.executableDeclarations
-            .singleWhere((m) => m.name == 'read')
-            .returnTypeName,
-        'num',
-      );
-      expect(
-        combined.fieldDeclarations
-            .singleWhere((f) => f.name == 'value')
-            .typeName,
-        'num',
-      );
-
+  for (final name in ['Combined', 'Reversed']) {
+    test('$name selects the most specific substituted return and getter', () {
       for (final (api, type) in [(oldApi, 'int'), (newApi, 'double')]) {
-        final reversed = declaration(api, 'Reversed');
+        final combined = declaration(api, name);
         expect(
-          reversed.executableDeclarations
+          combined.executableDeclarations
               .singleWhere((m) => m.name == 'read')
               .returnTypeName,
           type,
         );
         expect(
-          reversed.fieldDeclarations
+          combined.fieldDeclarations
               .singleWhere((f) => f.name == 'value')
               .typeName,
           type,
         );
       }
-
+    });
+    test('$name accepts the wider inherited parameter', () {
+      expect(
+        declaration(oldApi, name).executableDeclarations
+            .singleWhere((m) => m.name == 'write')
+            .parameters
+            .single
+            .typeName,
+        'num',
+      );
+    });
+    test('$name compares generic and higher order signatures', () {
+      final members = declaration(oldApi, name).executableDeclarations;
+      final generic = members.singleWhere((m) => m.name == 'generic');
+      expect(generic.returnTypeName, 'int');
+      expect(generic.typeParameterNames, ['F']);
+      expect(generic.parameters.single.typeName, 'F');
+      final option = members.singleWhere((m) => m.name == 'option');
+      expect(option.returnTypeName, 'int');
+      expect(
+        option.parameters.map((p) => p.name),
+        unorderedEquals(['value', 'extra']),
+      );
+      expect(option.parameters.every((p) => !p.isRequired), isTrue);
+      expect(
+        members.singleWhere((m) => m.name == 'record').returnTypeName,
+        '(int, {int value})',
+      );
+      expect(
+        members.singleWhere((m) => m.name == 'callback').returnTypeName,
+        'int Function(num)',
+      );
+    });
+    test('$name reports the inherited return change as breaking', () {
       final changes = PackageApiDiffer()
           .diff(oldApi: oldApi, newApi: newApi)
           .apiChanges;
@@ -75,7 +93,7 @@ void main() {
           (c) =>
               c.isBreaking &&
               c.contextTrace.whereType<InterfaceDeclaration>().any(
-                (i) => i.name == 'Reversed',
+                (i) => i.name == name,
               ) &&
               c.contextTrace.whereType<ExecutableDeclaration>().any(
                 (m) => m.name == 'read',
@@ -83,8 +101,8 @@ void main() {
         ),
         isTrue,
       );
-    },
-  );
+    });
+  }
   test('explicit overrides are retained', () {
     expect(
       declaration(oldApi, 'OwnOverride').executableDeclarations

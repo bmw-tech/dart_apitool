@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:dart_apitool/src/tooling/dart_interaction.dart';
 import 'package:freezed_annotation/freezed_annotation.dart';
+import 'package:lumberdash/lumberdash.dart';
 import 'package:path/path.dart' as path;
 import 'package:pub_semver/pub_semver.dart';
 import 'package:pubspec_parse/pubspec_parse.dart';
@@ -241,13 +242,18 @@ $potentialFlutterDependency
           stdoutSession: stdoutSession,
           forceUseFlutterTool: forceUseFlutterTool,
         );
-      } catch (_) {
-        if (rewrotePubspec) {
+      } on RunDartError catch (error) {
+        if (rewrotePubspec || !isVersionSolvingFailure(error)) {
           rethrow;
         }
         // Fallback: if strict dependency constraints fail to solve (e.g. a
         // null-safe `<3.0.0` package whose dependencies only resolve to
         // pre-null-safety versions), loosen hosted constraints and retry once.
+        const fallbackMessage =
+            'pub get failed due to version solving; retrying with loosened '
+            'dependency constraints.';
+        logWarning(fallbackMessage, extras: {'error': error.message});
+        await stdoutSession.writeln(fallbackMessage);
         await _writePubGetCompatiblePubspec(
           forDirectoryPubspecFile,
           originalPubspecContent,
@@ -277,6 +283,10 @@ $potentialFlutterDependency
       await Directory(tempDirectory.path).delete(recursive: true);
     }
   }
+
+  @visibleForTesting
+  static bool isVersionSolvingFailure(RunDartError error) =>
+      error.message.toLowerCase().contains('version solving failed');
 
   static bool _needsPubGetCompatiblePubspec(Pubspec pubspec) {
     final sdkConstraint = pubspec.environment['sdk'];
