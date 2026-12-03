@@ -197,30 +197,17 @@ abstract class PubInteraction {
     final packageName = forDirectoryPubspec.name;
     final isFlutter = PackageTooling.isFlutterPackage(forDirectoryPubspec);
 
-    String potentialFlutterDependency = isFlutter
-        ? '''
-  flutter:
-    sdk: flutter
-'''
-        : '';
-
     final tempDirectory = Directory.systemTemp.createTempSync();
     final tempPackagePath = path.join(tempDirectory.path, 'temp_package');
     final tempPackagePubspecPath = path.join(tempPackagePath, 'pubspec.yaml');
     Directory(tempPackagePath).createSync(recursive: true);
-    File(tempPackagePubspecPath).writeAsStringSync('''
-name: temp_package
-version: 0.0.1
-publish_to: none
-
-environment:
-  sdk: '>=3.5.0 <4.0.0'
-
-dependencies:
-  $packageName:
-    path: $forDirectory
-$potentialFlutterDependency
-''');
+    File(tempPackagePubspecPath).writeAsStringSync(
+      tempPackagePubspec(
+        packageName: packageName,
+        packagePath: forDirectory,
+        isFlutter: isFlutter,
+      ),
+    );
     var rewrotePubspec = false;
     try {
       if (_needsPubGetCompatiblePubspec(forDirectoryPubspec)) {
@@ -286,6 +273,42 @@ $potentialFlutterDependency
       }
       await Directory(tempDirectory.path).delete(recursive: true);
     }
+  }
+
+  /// The pubspec of the temporary package that depends on the package at
+  /// [packagePath] to resolve its dependencies.
+  ///
+  /// The package is also added as a dependency override, so that its own
+  /// dependencies can depend back on it (e.g. `dio` and `dio_web_adapter`)
+  /// without requiring it from a hosted source.
+  @visibleForTesting
+  static String tempPackagePubspec({
+    required String packageName,
+    required String packagePath,
+    required bool isFlutter,
+  }) {
+    final flutterDependency = isFlutter
+        ? '''
+  flutter:
+    sdk: flutter
+'''
+        : '';
+    return '''
+name: temp_package
+version: 0.0.1
+publish_to: none
+
+environment:
+  sdk: '>=3.5.0 <4.0.0'
+
+dependencies:
+  $packageName:
+    path: $packagePath
+$flutterDependency
+dependency_overrides:
+  $packageName:
+    path: $packagePath
+''';
   }
 
   /// The exit code `dart pub` and `flutter pub` use for version solving
