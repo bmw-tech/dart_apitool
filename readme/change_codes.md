@@ -183,6 +183,12 @@ If the flag got removed then this change is non-breaking. Adding an experimental
 
 If the flag got removed then this change is non-breaking. Adding an experimental flag is considered a breaking change.
 
+### CE17
+
+> Executable parameter default value is changed
+
+Changing the default value of an optional parameter is a breaking change because callers omitting the parameter will observe different behavior.
+
 ## Fields
 
 ### CF01
@@ -236,6 +242,12 @@ If it is not readable anymore then this is a breaking change.
 The fact that a field can be written to, changed.
 If it is now writable then this is a non-breaking change.
 If it is not writable anymore then this is a breaking change.
+
+### CF09
+
+> Field constant value changed
+
+Changing the value of a `const` field or removing `const` from a field with a public constant value is a breaking change. Making a non-const field `const` is non-breaking.
 
 ## Entry points
 

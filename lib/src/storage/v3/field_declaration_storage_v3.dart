@@ -20,6 +20,7 @@ sealed class FieldDeclarationStorageV3 with _$FieldDeclarationStorageV3 {
     required String relativePath,
     required bool isReadable,
     required bool isWriteable,
+    @JsonKey(includeIfNull: false) String? constantValue,
   }) = _FieldDeclarationStorageV3;
 
   factory FieldDeclarationStorageV3.fromJson(Map<String, Object?> json) =>
@@ -38,6 +39,7 @@ sealed class FieldDeclarationStorageV3 with _$FieldDeclarationStorageV3 {
       relativePath: fieldDeclaration.relativePath,
       isReadable: fieldDeclaration.isReadable,
       isWriteable: fieldDeclaration.isWriteable,
+      constantValue: fieldDeclaration.constantValue,
     );
   }
 }

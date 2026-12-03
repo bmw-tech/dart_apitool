@@ -38,6 +38,9 @@ mixin _$ExecutableParameterDeclaration {
   /// the relative path of the library
   String get relativePath;
 
+  /// canonical string representation of the parameter's default value, if any
+  String? get defaultValue;
+
   /// Create a copy of ExecutableParameterDeclaration
   /// with the given fields replaced by the non-null parameter values.
   @JsonKey(includeFromJson: false, includeToJson: false)
@@ -65,7 +68,9 @@ mixin _$ExecutableParameterDeclaration {
             (identical(other.typeFullLibraryName, typeFullLibraryName) ||
                 other.typeFullLibraryName == typeFullLibraryName) &&
             (identical(other.relativePath, relativePath) ||
-                other.relativePath == relativePath));
+                other.relativePath == relativePath) &&
+            (identical(other.defaultValue, defaultValue) ||
+                other.defaultValue == defaultValue));
   }
 
   @override
@@ -78,11 +83,12 @@ mixin _$ExecutableParameterDeclaration {
       isExperimental,
       typeName,
       typeFullLibraryName,
-      relativePath);
+      relativePath,
+      defaultValue);
 
   @override
   String toString() {
-    return 'ExecutableParameterDeclaration(isRequired: $isRequired, isNamed: $isNamed, name: $name, isDeprecated: $isDeprecated, isExperimental: $isExperimental, typeName: $typeName, typeFullLibraryName: $typeFullLibraryName, relativePath: $relativePath)';
+    return 'ExecutableParameterDeclaration(isRequired: $isRequired, isNamed: $isNamed, name: $name, isDeprecated: $isDeprecated, isExperimental: $isExperimental, typeName: $typeName, typeFullLibraryName: $typeFullLibraryName, relativePath: $relativePath, defaultValue: $defaultValue)';
   }
 }
 
@@ -101,7 +107,8 @@ abstract mixin class $ExecutableParameterDeclarationCopyWith<$Res> {
       bool isExperimental,
       String typeName,
       String? typeFullLibraryName,
-      String relativePath});
+      String relativePath,
+      String? defaultValue});
 }
 
 /// @nodoc
@@ -125,6 +132,7 @@ class _$ExecutableParameterDeclarationCopyWithImpl<$Res>
     Object? typeName = null,
     Object? typeFullLibraryName = freezed,
     Object? relativePath = null,
+    Object? defaultValue = freezed,
   }) {
     return _then(_self.copyWith(
       isRequired: null == isRequired
@@ -159,6 +167,10 @@ class _$ExecutableParameterDeclarationCopyWithImpl<$Res>
           ? _self.relativePath
           : relativePath // ignore: cast_nullable_to_non_nullable
               as String,
+      defaultValue: freezed == defaultValue
+          ? _self.defaultValue
+          : defaultValue // ignore: cast_nullable_to_non_nullable
+              as String?,
     ));
   }
 }
@@ -263,7 +275,8 @@ extension ExecutableParameterDeclarationPatterns
             bool isExperimental,
             String typeName,
             String? typeFullLibraryName,
-            String relativePath)?
+            String relativePath,
+            String? defaultValue)?
         $default, {
     required TResult orElse(),
   }) {
@@ -278,7 +291,8 @@ extension ExecutableParameterDeclarationPatterns
             _that.isExperimental,
             _that.typeName,
             _that.typeFullLibraryName,
-            _that.relativePath);
+            _that.relativePath,
+            _that.defaultValue);
       case _:
         return orElse();
     }
@@ -307,7 +321,8 @@ extension ExecutableParameterDeclarationPatterns
             bool isExperimental,
             String typeName,
             String? typeFullLibraryName,
-            String relativePath)
+            String relativePath,
+            String? defaultValue)
         $default,
   ) {
     final _that = this;
@@ -321,7 +336,8 @@ extension ExecutableParameterDeclarationPatterns
             _that.isExperimental,
             _that.typeName,
             _that.typeFullLibraryName,
-            _that.relativePath);
+            _that.relativePath,
+            _that.defaultValue);
     }
   }
 
@@ -347,7 +363,8 @@ extension ExecutableParameterDeclarationPatterns
             bool isExperimental,
             String typeName,
             String? typeFullLibraryName,
-            String relativePath)?
+            String relativePath,
+            String? defaultValue)?
         $default,
   ) {
     final _that = this;
@@ -361,7 +378,8 @@ extension ExecutableParameterDeclarationPatterns
             _that.isExperimental,
             _that.typeName,
             _that.typeFullLibraryName,
-            _that.relativePath);
+            _that.relativePath,
+            _that.defaultValue);
       case _:
         return null;
     }
@@ -380,7 +398,8 @@ class _ExecutableParameterDeclaration extends ExecutableParameterDeclaration
       required this.isExperimental,
       required this.typeName,
       required this.typeFullLibraryName,
-      required this.relativePath})
+      required this.relativePath,
+      this.defaultValue})
       : super._();
 
   /// whether the parameter is required
@@ -415,6 +434,10 @@ class _ExecutableParameterDeclaration extends ExecutableParameterDeclaration
   @override
   final String relativePath;
 
+  /// canonical string representation of the parameter's default value, if any
+  @override
+  final String? defaultValue;
+
   /// Create a copy of ExecutableParameterDeclaration
   /// with the given fields replaced by the non-null parameter values.
   @override
@@ -442,7 +465,9 @@ class _ExecutableParameterDeclaration extends ExecutableParameterDeclaration
             (identical(other.typeFullLibraryName, typeFullLibraryName) ||
                 other.typeFullLibraryName == typeFullLibraryName) &&
             (identical(other.relativePath, relativePath) ||
-                other.relativePath == relativePath));
+                other.relativePath == relativePath) &&
+            (identical(other.defaultValue, defaultValue) ||
+                other.defaultValue == defaultValue));
   }
 
   @override
@@ -455,11 +480,12 @@ class _ExecutableParameterDeclaration extends ExecutableParameterDeclaration
       isExperimental,
       typeName,
       typeFullLibraryName,
-      relativePath);
+      relativePath,
+      defaultValue);
 
   @override
   String toString() {
-    return 'ExecutableParameterDeclaration(isRequired: $isRequired, isNamed: $isNamed, name: $name, isDeprecated: $isDeprecated, isExperimental: $isExperimental, typeName: $typeName, typeFullLibraryName: $typeFullLibraryName, relativePath: $relativePath)';
+    return 'ExecutableParameterDeclaration(isRequired: $isRequired, isNamed: $isNamed, name: $name, isDeprecated: $isDeprecated, isExperimental: $isExperimental, typeName: $typeName, typeFullLibraryName: $typeFullLibraryName, relativePath: $relativePath, defaultValue: $defaultValue)';
   }
 }
 
@@ -480,7 +506,8 @@ abstract mixin class _$ExecutableParameterDeclarationCopyWith<$Res>
       bool isExperimental,
       String typeName,
       String? typeFullLibraryName,
-      String relativePath});
+      String relativePath,
+      String? defaultValue});
 }
 
 /// @nodoc
@@ -504,6 +531,7 @@ class __$ExecutableParameterDeclarationCopyWithImpl<$Res>
     Object? typeName = null,
     Object? typeFullLibraryName = freezed,
     Object? relativePath = null,
+    Object? defaultValue = freezed,
   }) {
     return _then(_ExecutableParameterDeclaration(
       isRequired: null == isRequired
@@ -538,6 +566,10 @@ class __$ExecutableParameterDeclarationCopyWithImpl<$Res>
           ? _self.relativePath
           : relativePath // ignore: cast_nullable_to_non_nullable
               as String,
+      defaultValue: freezed == defaultValue
+          ? _self.defaultValue
+          : defaultValue // ignore: cast_nullable_to_non_nullable
+              as String?,
     ));
   }
 }

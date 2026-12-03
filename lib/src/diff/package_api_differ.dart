@@ -727,6 +727,18 @@ class PackageApiDiffer {
       isExperimental: isExperimental,
       typeHierarchy: typeHierarchy,
     );
+    if (!oldParam.isRequired && !newParam.isRequired) {
+      _comparePropertiesAndAddChange(
+        oldParam.defaultValue,
+        newParam.defaultValue,
+        context,
+        newParam,
+        'Default value of parameter "${oldParam.name}" changed. ${oldParam.defaultValue ?? 'null'} -> ${newParam.defaultValue ?? 'null'}',
+        changes,
+        changeCode: ApiChangeCode.ce17,
+        isExperimental: isExperimental,
+      );
+    }
     return changes;
   }
 
@@ -1100,6 +1112,20 @@ class PackageApiDiffer {
         // the change is compatible if the field gained writability
         isCompatibleChange: newField.isWriteable,
       );
+      if (oldField.isConst || newField.isConst) {
+        _comparePropertiesAndAddChange(
+          oldField.constantValue,
+          newField.constantValue,
+          context,
+          newField,
+          'Constant value of field changed. ${oldField.constantValue ?? 'none'} -> ${newField.constantValue ?? 'none'}',
+          changes,
+          changeCode: ApiChangeCode.cf09,
+          isExperimental: isExperimental,
+          // making a non-const field const is compatible; changing or removing a const value is breaking
+          isCompatibleChange: !oldField.isConst && newField.isConst,
+        );
+      }
 
       return changes;
     });

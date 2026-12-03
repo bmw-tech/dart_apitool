@@ -45,6 +45,9 @@ sealed class ExecutableParameterDeclaration
 
     /// the relative path of the library
     required String relativePath,
+
+    /// canonical string representation of the parameter's default value, if any
+    String? defaultValue,
   }) = _ExecutableParameterDeclaration;
 
   /// [ExecutableParameterDeclaration]s can't have entry points

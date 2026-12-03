@@ -5,6 +5,7 @@
 - breaking: drop legacy `@sealed` metadata handling; Dart language `sealed` remains supported through `api_summary`.
 - breaking: stop encoding import prefixes into declaration names. Duplicate referenced declarations now keep their plain declaration names.
 - feat: treat declarations that are only exported by `@experimental` libraries as experimental.
+- feat: track and diff public parameter default values (`CE17`) and `const` field values (`CF09`).
 - fix: removing an experimental declaration is no longer reported as a breaking change.
 - fix: include `Enum` and `Object` in super types, apply generic type arguments to inherited members, and inherit members from implemented interfaces.
 - fix: resolve field types from getters, deduplicate missing-export usages, and stop resolving external types to same-name local declarations or typedefs.
