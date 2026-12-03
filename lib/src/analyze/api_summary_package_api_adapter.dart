@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:api_summary/api_summary.dart' as api_summary;
 import 'package:dart_apitool/api_tool.dart';
+import 'package:lumberdash/lumberdash.dart';
 import 'package:path/path.dart' as path;
 import 'package:pub_semver/pub_semver.dart';
 import 'package:pubspec_parse/pubspec_parse.dart';

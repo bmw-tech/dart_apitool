@@ -7,7 +7,8 @@ import 'stdout_session.dart';
 /// utility class for running subprocesses
 class ProcessUtils {
   /// runs the given [executablePath] with the given [args] and returns the stdout as a string
-  /// In case of an error the stderr is thrown as an exception
+  /// In case of an error a [SubProcessException] with the stderr and exit code
+  /// is thrown
   ///
   /// If [workingDirectory] is given then this directory will be passed to the
   /// Process as working directory
@@ -55,8 +56,27 @@ class ProcessUtils {
     stdoutSession?.closeSubprocessOutputWindow();
     final decoder = Utf8Decoder();
     if (exitCode != 0) {
-      throw Exception(decoder.convert(stderrBytes));
+      throw SubProcessException(
+        exitCode: exitCode,
+        stderr: decoder.convert(stderrBytes),
+      );
     }
     return decoder.convert(stdoutBytes);
   }
+}
+
+/// Thrown by [ProcessUtils.runSubProcess] if the subprocess exits with a
+/// non-zero exit code.
+class SubProcessException implements Exception {
+  /// The exit code of the subprocess
+  final int exitCode;
+
+  /// The stderr output of the subprocess
+  final String stderr;
+
+  /// Creates a new [SubProcessException]
+  SubProcessException({required this.exitCode, required this.stderr});
+
+  @override
+  String toString() => 'Exception: $stderr';
 }
