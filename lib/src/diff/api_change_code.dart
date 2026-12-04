@@ -118,7 +118,7 @@ enum ApiChangeCode {
   cf08._('CF08', 'field writability changed'),
 
   /// field constant value changed
-  cf09._('CF09', 'field constant value changed'),
+  cf09._('CF09', 'field constant value or const modifier changed'),
 
   /// iOS platform added
   cpi01._('CPI01', 'iOS platform added'),
