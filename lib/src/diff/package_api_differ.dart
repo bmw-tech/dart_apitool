@@ -597,7 +597,7 @@ class PackageApiDiffer {
       );
     }
 
-    // the remaining old parameters have most probably be removed and the remaining
+    // the remaining old parameters have most probably been removed and the remaining
     // new parameters have most probably been added as parameters with equal name
     // already got matched by [_findMatchingParameters]
     for (final removedParameter in oldParametersCopy) {
@@ -1128,7 +1128,7 @@ class PackageApiDiffer {
               ? 'Field "${newField.name}" became const'
               : 'Const modifier of field "${newField.name}" removed',
           changes,
-          changeCode: ApiChangeCode.cf09,
+          changeCode: ApiChangeCode.cf10,
           isExperimental: isExperimental,
           isCompatibleChange: newField.isConst,
         );

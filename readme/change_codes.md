@@ -249,11 +249,15 @@ If it is not writable anymore then this is a breaking change.
 
 > Field constant value changed
 
-Removing `const` from a field is a breaking change, as the field can no longer be used in const contexts (const expressions, default values, annotations, switch cases). Making a non-const field `const` is non-breaking.
-
 Changing the value of a `const` field is a non-breaking change that requires a minor version bump: callers still compile, but observe a different value.
 
 Constant values that reference non-public declarations (e.g. `const _Impl()`) cannot be represented and are shown as `<not representable>`. Changing such a value to another non-representable value is not detected.
+
+### CF10
+
+> Field const modifier changed
+
+Removing `const` from a field is a breaking change, as the field can no longer be used in const contexts (const expressions, default values, annotations, switch cases). Making a non-const field `const` is non-breaking (minor).
 
 ## Entry points
 

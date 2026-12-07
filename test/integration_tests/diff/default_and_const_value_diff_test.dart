@@ -162,57 +162,59 @@ void madeOptional([int value = 10]) {}
       },
     );
 
-    test('detects const field value changes as CF09', () async {
-      final oldApi = await analyzeSource('const_diff', '''
+    test(
+      'detects const field value changes as CF09 and const modifier changes as CF10',
+      () async {
+        final oldApi = await analyzeSource('const_diff', '''
 const int unchanged = 1;
 const int modified = 1;
 const int deconsted = 5;
 final int promotedToConst = 10;
 ''', dirName: 'v1');
 
-      final newApi = await analyzeSource('const_diff', '''
+        final newApi = await analyzeSource('const_diff', '''
 const int unchanged = 1;
 const int modified = 2;
 final int deconsted = 5;
 const int promotedToConst = 10;
 ''', dirName: 'v2');
 
-      final diff = PackageApiDiffer().diff(oldApi: oldApi, newApi: newApi);
+        final diff = PackageApiDiffer().diff(oldApi: oldApi, newApi: newApi);
 
-      Iterable<ApiChange> changesFor(String fieldName) => diff.apiChanges.where(
-        (c) => c.affectedDeclaration?.name == fieldName,
-      );
+        Iterable<ApiChange> changesFor(String fieldName) => diff.apiChanges
+            .where((c) => c.affectedDeclaration?.name == fieldName);
 
-      expect(changesFor('unchanged'), isEmpty);
+        expect(changesFor('unchanged'), isEmpty);
 
-      final modified = changesFor('modified').toList();
-      expect(modified, hasLength(1));
-      expect(modified.single.changeCode, ApiChangeCode.cf09);
-      expect(modified.single.isBreaking, isFalse);
-      expect(modified.single.type, ApiChangeType.changeCompatibleMinor);
-      expect(
-        modified.single.changeDescription,
-        'Constant value of field "modified" changed. 1 -> 2',
-      );
+        final modified = changesFor('modified').toList();
+        expect(modified, hasLength(1));
+        expect(modified.single.changeCode, ApiChangeCode.cf09);
+        expect(modified.single.isBreaking, isFalse);
+        expect(modified.single.type, ApiChangeType.changeCompatibleMinor);
+        expect(
+          modified.single.changeDescription,
+          'Constant value of field "modified" changed. 1 -> 2',
+        );
 
-      final deconsted = changesFor('deconsted').toList();
-      expect(deconsted, hasLength(1));
-      expect(deconsted.single.changeCode, ApiChangeCode.cf09);
-      expect(deconsted.single.isBreaking, isTrue);
-      expect(
-        deconsted.single.changeDescription,
-        'Const modifier of field "deconsted" removed',
-      );
+        final deconsted = changesFor('deconsted').toList();
+        expect(deconsted, hasLength(1));
+        expect(deconsted.single.changeCode, ApiChangeCode.cf10);
+        expect(deconsted.single.isBreaking, isTrue);
+        expect(
+          deconsted.single.changeDescription,
+          'Const modifier of field "deconsted" removed',
+        );
 
-      final promoted = changesFor('promotedToConst').toList();
-      expect(promoted, hasLength(1));
-      expect(promoted.single.changeCode, ApiChangeCode.cf09);
-      expect(promoted.single.isBreaking, isFalse);
-      expect(
-        promoted.single.changeDescription,
-        'Field "promotedToConst" became const',
-      );
-    });
+        final promoted = changesFor('promotedToConst').toList();
+        expect(promoted, hasLength(1));
+        expect(promoted.single.changeCode, ApiChangeCode.cf10);
+        expect(promoted.single.isBreaking, isFalse);
+        expect(
+          promoted.single.changeDescription,
+          'Field "promotedToConst" became const',
+        );
+      },
+    );
 
     test(
       'detects const removal of values that are not representable',
@@ -248,12 +250,12 @@ class Holder {
           changes.map((c) => (c.changeCode, c.isBreaking, c.changeDescription)),
           unorderedEquals([
             (
-              ApiChangeCode.cf09,
+              ApiChangeCode.cf10,
               true,
               'Const modifier of field "topLevel" removed',
             ),
             (
-              ApiChangeCode.cf09,
+              ApiChangeCode.cf10,
               true,
               'Const modifier of field "staticField" removed',
             ),
@@ -435,7 +437,7 @@ class Api {
           .apiChanges;
       expect(changes.map((c) => c.changeCode), contains(ApiChangeCode.ce08));
       expect(changes.map((c) => c.changeCode), contains(ApiChangeCode.ce17));
-      expect(changes.map((c) => c.changeCode), contains(ApiChangeCode.cf09));
+      expect(changes.map((c) => c.changeCode), contains(ApiChangeCode.cf10));
       expect(changes.every((c) => c.isExperimental), isTrue);
       expect(changes.every((c) => !c.isBreaking), isTrue);
     });
