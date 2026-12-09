@@ -18,6 +18,7 @@ _$ExecutableParameterDeclarationStorageV3FromJson(Map<String, dynamic> json) =>
       isExperimental: json['isExperimental'] as bool,
       typeName: json['typeName'] as String,
       relativePath: json['relativePath'] as String,
+      defaultValue: json['defaultValue'] as String?,
     );
 
 Map<String, dynamic> _$ExecutableParameterDeclarationStorageV3ToJson(
@@ -30,6 +31,7 @@ Map<String, dynamic> _$ExecutableParameterDeclarationStorageV3ToJson(
   'isExperimental': instance.isExperimental,
   'typeName': instance.typeName,
   'relativePath': instance.relativePath,
+  'defaultValue': ?instance.defaultValue,
 };
 
 _ExecutableDeclarationStorageV3 _$ExecutableDeclarationStorageV3FromJson(

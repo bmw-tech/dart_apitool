@@ -22,6 +22,7 @@ _FieldDeclarationStorageV3 _$FieldDeclarationStorageV3FromJson(
   relativePath: json['relativePath'] as String,
   isReadable: json['isReadable'] as bool,
   isWriteable: json['isWriteable'] as bool,
+  constantValue: json['constantValue'] as String?,
 );
 
 Map<String, dynamic> _$FieldDeclarationStorageV3ToJson(
@@ -36,4 +37,5 @@ Map<String, dynamic> _$FieldDeclarationStorageV3ToJson(
   'relativePath': instance.relativePath,
   'isReadable': instance.isReadable,
   'isWriteable': instance.isWriteable,
+  'constantValue': ?instance.constantValue,
 };

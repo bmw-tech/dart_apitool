@@ -84,6 +84,9 @@ enum ApiChangeCode {
   /// executable parameter experimental status changed
   ce16._('CE16', 'executable parameter experimental status changed'),
 
+  /// executable parameter default value changed
+  ce17._('CE17', 'executable parameter default value changed'),
+
   /// new entry point
   cp01._('CP01', 'new entry point'),
 
@@ -113,6 +116,12 @@ enum ApiChangeCode {
 
   /// field writability changed
   cf08._('CF08', 'field writability changed'),
+
+  /// field constant value changed
+  cf09._('CF09', 'field constant value changed'),
+
+  /// field const modifier changed
+  cf10._('CF10', 'field const modifier changed'),
 
   /// iOS platform added
   cpi01._('CPI01', 'iOS platform added'),

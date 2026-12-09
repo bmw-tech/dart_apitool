@@ -46,6 +46,7 @@ sealed class ExecutableParameterDeclarationStorageV3
     required bool isExperimental,
     required String typeName,
     required String relativePath,
+    @JsonKey(includeIfNull: false) String? defaultValue,
   }) = _ExecutableParameterDeclarationStorageV3;
 
   factory ExecutableParameterDeclarationStorageV3.fromJson(
@@ -64,6 +65,7 @@ sealed class ExecutableParameterDeclarationStorageV3
       isExperimental: executableParameterDeclaration.isExperimental,
       typeName: executableParameterDeclaration.typeName,
       relativePath: executableParameterDeclaration.relativePath,
+      defaultValue: executableParameterDeclaration.defaultValue,
     );
   }
 }

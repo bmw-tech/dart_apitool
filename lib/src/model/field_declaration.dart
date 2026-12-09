@@ -48,6 +48,9 @@ sealed class FieldDeclaration with _$FieldDeclaration implements Declaration {
 
     /// whether this field is writeable
     required bool isWriteable,
+
+    /// canonical string representation of the constant value, if this is a const field
+    String? constantValue,
   }) = _FieldDeclaration;
 
   /// helper to compute the signature of a field

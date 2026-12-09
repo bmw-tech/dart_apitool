@@ -250,6 +250,7 @@ final class _FieldAccumulator {
   bool isConst = false;
   bool isReadable = false;
   bool isWriteable = false;
+  String? constantValue;
 
   _FieldAccumulator({
     required this.name,
@@ -268,6 +269,7 @@ final class _FieldAccumulator {
         isReadable = true;
         typeName = _renderType(executable.returnType);
         typeFullLibraryName = _libraryUriFromType(executable.returnType);
+        constantValue = executable.constantValue;
       case api_summary.ApiExecutableKind.setter:
         isWriteable = true;
         // The getter determines the type of the field.
@@ -295,6 +297,7 @@ final class _FieldAccumulator {
       relativePath: relativePath,
       isReadable: isReadable,
       isWriteable: isWriteable,
+      constantValue: constantValue,
     );
   }
 }

@@ -47,6 +47,9 @@ mixin _$FieldDeclaration {
   /// whether this field is writeable
   bool get isWriteable;
 
+  /// canonical string representation of the constant value, if this is a const field
+  String? get constantValue;
+
   /// Create a copy of FieldDeclaration
   /// with the given fields replaced by the non-null parameter values.
   @JsonKey(includeFromJson: false, includeToJson: false)
@@ -79,7 +82,9 @@ mixin _$FieldDeclaration {
             (identical(other.isReadable, isReadable) ||
                 other.isReadable == isReadable) &&
             (identical(other.isWriteable, isWriteable) ||
-                other.isWriteable == isWriteable));
+                other.isWriteable == isWriteable) &&
+            (identical(other.constantValue, constantValue) ||
+                other.constantValue == constantValue));
   }
 
   @override
@@ -95,11 +100,12 @@ mixin _$FieldDeclaration {
       const DeepCollectionEquality().hash(entryPoints),
       relativePath,
       isReadable,
-      isWriteable);
+      isWriteable,
+      constantValue);
 
   @override
   String toString() {
-    return 'FieldDeclaration(typeName: $typeName, typeFullLibraryName: $typeFullLibraryName, name: $name, isDeprecated: $isDeprecated, isStatic: $isStatic, isConst: $isConst, isExperimental: $isExperimental, entryPoints: $entryPoints, relativePath: $relativePath, isReadable: $isReadable, isWriteable: $isWriteable)';
+    return 'FieldDeclaration(typeName: $typeName, typeFullLibraryName: $typeFullLibraryName, name: $name, isDeprecated: $isDeprecated, isStatic: $isStatic, isConst: $isConst, isExperimental: $isExperimental, entryPoints: $entryPoints, relativePath: $relativePath, isReadable: $isReadable, isWriteable: $isWriteable, constantValue: $constantValue)';
   }
 }
 
@@ -120,7 +126,8 @@ abstract mixin class $FieldDeclarationCopyWith<$Res> {
       Set<String>? entryPoints,
       String relativePath,
       bool isReadable,
-      bool isWriteable});
+      bool isWriteable,
+      String? constantValue});
 }
 
 /// @nodoc
@@ -147,6 +154,7 @@ class _$FieldDeclarationCopyWithImpl<$Res>
     Object? relativePath = null,
     Object? isReadable = null,
     Object? isWriteable = null,
+    Object? constantValue = freezed,
   }) {
     return _then(_self.copyWith(
       typeName: null == typeName
@@ -193,6 +201,10 @@ class _$FieldDeclarationCopyWithImpl<$Res>
           ? _self.isWriteable
           : isWriteable // ignore: cast_nullable_to_non_nullable
               as bool,
+      constantValue: freezed == constantValue
+          ? _self.constantValue
+          : constantValue // ignore: cast_nullable_to_non_nullable
+              as String?,
     ));
   }
 }
@@ -299,7 +311,8 @@ extension FieldDeclarationPatterns on FieldDeclaration {
             Set<String>? entryPoints,
             String relativePath,
             bool isReadable,
-            bool isWriteable)?
+            bool isWriteable,
+            String? constantValue)?
         $default, {
     required TResult orElse(),
   }) {
@@ -317,7 +330,8 @@ extension FieldDeclarationPatterns on FieldDeclaration {
             _that.entryPoints,
             _that.relativePath,
             _that.isReadable,
-            _that.isWriteable);
+            _that.isWriteable,
+            _that.constantValue);
       case _:
         return orElse();
     }
@@ -349,7 +363,8 @@ extension FieldDeclarationPatterns on FieldDeclaration {
             Set<String>? entryPoints,
             String relativePath,
             bool isReadable,
-            bool isWriteable)
+            bool isWriteable,
+            String? constantValue)
         $default,
   ) {
     final _that = this;
@@ -366,7 +381,8 @@ extension FieldDeclarationPatterns on FieldDeclaration {
             _that.entryPoints,
             _that.relativePath,
             _that.isReadable,
-            _that.isWriteable);
+            _that.isWriteable,
+            _that.constantValue);
     }
   }
 
@@ -395,7 +411,8 @@ extension FieldDeclarationPatterns on FieldDeclaration {
             Set<String>? entryPoints,
             String relativePath,
             bool isReadable,
-            bool isWriteable)?
+            bool isWriteable,
+            String? constantValue)?
         $default,
   ) {
     final _that = this;
@@ -412,7 +429,8 @@ extension FieldDeclarationPatterns on FieldDeclaration {
             _that.entryPoints,
             _that.relativePath,
             _that.isReadable,
-            _that.isWriteable);
+            _that.isWriteable,
+            _that.constantValue);
       case _:
         return null;
     }
@@ -433,7 +451,8 @@ class _FieldDeclaration extends FieldDeclaration implements Declaration {
       final Set<String>? entryPoints,
       required this.relativePath,
       required this.isReadable,
-      required this.isWriteable})
+      required this.isWriteable,
+      this.constantValue})
       : _entryPoints = entryPoints,
         super._();
 
@@ -490,6 +509,10 @@ class _FieldDeclaration extends FieldDeclaration implements Declaration {
   @override
   final bool isWriteable;
 
+  /// canonical string representation of the constant value, if this is a const field
+  @override
+  final String? constantValue;
+
   /// Create a copy of FieldDeclaration
   /// with the given fields replaced by the non-null parameter values.
   @override
@@ -522,7 +545,9 @@ class _FieldDeclaration extends FieldDeclaration implements Declaration {
             (identical(other.isReadable, isReadable) ||
                 other.isReadable == isReadable) &&
             (identical(other.isWriteable, isWriteable) ||
-                other.isWriteable == isWriteable));
+                other.isWriteable == isWriteable) &&
+            (identical(other.constantValue, constantValue) ||
+                other.constantValue == constantValue));
   }
 
   @override
@@ -538,11 +563,12 @@ class _FieldDeclaration extends FieldDeclaration implements Declaration {
       const DeepCollectionEquality().hash(_entryPoints),
       relativePath,
       isReadable,
-      isWriteable);
+      isWriteable,
+      constantValue);
 
   @override
   String toString() {
-    return 'FieldDeclaration(typeName: $typeName, typeFullLibraryName: $typeFullLibraryName, name: $name, isDeprecated: $isDeprecated, isStatic: $isStatic, isConst: $isConst, isExperimental: $isExperimental, entryPoints: $entryPoints, relativePath: $relativePath, isReadable: $isReadable, isWriteable: $isWriteable)';
+    return 'FieldDeclaration(typeName: $typeName, typeFullLibraryName: $typeFullLibraryName, name: $name, isDeprecated: $isDeprecated, isStatic: $isStatic, isConst: $isConst, isExperimental: $isExperimental, entryPoints: $entryPoints, relativePath: $relativePath, isReadable: $isReadable, isWriteable: $isWriteable, constantValue: $constantValue)';
   }
 }
 
@@ -565,7 +591,8 @@ abstract mixin class _$FieldDeclarationCopyWith<$Res>
       Set<String>? entryPoints,
       String relativePath,
       bool isReadable,
-      bool isWriteable});
+      bool isWriteable,
+      String? constantValue});
 }
 
 /// @nodoc
@@ -592,6 +619,7 @@ class __$FieldDeclarationCopyWithImpl<$Res>
     Object? relativePath = null,
     Object? isReadable = null,
     Object? isWriteable = null,
+    Object? constantValue = freezed,
   }) {
     return _then(_FieldDeclaration(
       typeName: null == typeName
@@ -638,6 +666,10 @@ class __$FieldDeclarationCopyWithImpl<$Res>
           ? _self.isWriteable
           : isWriteable // ignore: cast_nullable_to_non_nullable
               as bool,
+      constantValue: freezed == constantValue
+          ? _self.constantValue
+          : constantValue // ignore: cast_nullable_to_non_nullable
+              as String?,
     ));
   }
 }

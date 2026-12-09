@@ -21,6 +21,8 @@ mixin _$ExecutableParameterDeclarationStorageV3 {
   bool get isExperimental;
   String get typeName;
   String get relativePath;
+  @JsonKey(includeIfNull: false)
+  String? get defaultValue;
 
   /// Create a copy of ExecutableParameterDeclarationStorageV3
   /// with the given fields replaced by the non-null parameter values.
@@ -51,17 +53,19 @@ mixin _$ExecutableParameterDeclarationStorageV3 {
             (identical(other.typeName, typeName) ||
                 other.typeName == typeName) &&
             (identical(other.relativePath, relativePath) ||
-                other.relativePath == relativePath));
+                other.relativePath == relativePath) &&
+            (identical(other.defaultValue, defaultValue) ||
+                other.defaultValue == defaultValue));
   }
 
   @JsonKey(includeFromJson: false, includeToJson: false)
   @override
   int get hashCode => Object.hash(runtimeType, isRequired, isNamed, name,
-      isDeprecated, isExperimental, typeName, relativePath);
+      isDeprecated, isExperimental, typeName, relativePath, defaultValue);
 
   @override
   String toString() {
-    return 'ExecutableParameterDeclarationStorageV3(isRequired: $isRequired, isNamed: $isNamed, name: $name, isDeprecated: $isDeprecated, isExperimental: $isExperimental, typeName: $typeName, relativePath: $relativePath)';
+    return 'ExecutableParameterDeclarationStorageV3(isRequired: $isRequired, isNamed: $isNamed, name: $name, isDeprecated: $isDeprecated, isExperimental: $isExperimental, typeName: $typeName, relativePath: $relativePath, defaultValue: $defaultValue)';
   }
 }
 
@@ -79,7 +83,8 @@ abstract mixin class $ExecutableParameterDeclarationStorageV3CopyWith<$Res> {
       bool isDeprecated,
       bool isExperimental,
       String typeName,
-      String relativePath});
+      String relativePath,
+      @JsonKey(includeIfNull: false) String? defaultValue});
 }
 
 /// @nodoc
@@ -102,6 +107,7 @@ class _$ExecutableParameterDeclarationStorageV3CopyWithImpl<$Res>
     Object? isExperimental = null,
     Object? typeName = null,
     Object? relativePath = null,
+    Object? defaultValue = freezed,
   }) {
     return _then(_self.copyWith(
       isRequired: null == isRequired
@@ -132,6 +138,10 @@ class _$ExecutableParameterDeclarationStorageV3CopyWithImpl<$Res>
           ? _self.relativePath
           : relativePath // ignore: cast_nullable_to_non_nullable
               as String,
+      defaultValue: freezed == defaultValue
+          ? _self.defaultValue
+          : defaultValue // ignore: cast_nullable_to_non_nullable
+              as String?,
     ));
   }
 }
@@ -236,7 +246,8 @@ extension ExecutableParameterDeclarationStorageV3Patterns
             bool isDeprecated,
             bool isExperimental,
             String typeName,
-            String relativePath)?
+            String relativePath,
+            @JsonKey(includeIfNull: false) String? defaultValue)?
         $default, {
     required TResult orElse(),
   }) {
@@ -250,7 +261,8 @@ extension ExecutableParameterDeclarationStorageV3Patterns
             _that.isDeprecated,
             _that.isExperimental,
             _that.typeName,
-            _that.relativePath);
+            _that.relativePath,
+            _that.defaultValue);
       case _:
         return orElse();
     }
@@ -278,7 +290,8 @@ extension ExecutableParameterDeclarationStorageV3Patterns
             bool isDeprecated,
             bool isExperimental,
             String typeName,
-            String relativePath)
+            String relativePath,
+            @JsonKey(includeIfNull: false) String? defaultValue)
         $default,
   ) {
     final _that = this;
@@ -291,7 +304,8 @@ extension ExecutableParameterDeclarationStorageV3Patterns
             _that.isDeprecated,
             _that.isExperimental,
             _that.typeName,
-            _that.relativePath);
+            _that.relativePath,
+            _that.defaultValue);
     }
   }
 
@@ -316,7 +330,8 @@ extension ExecutableParameterDeclarationStorageV3Patterns
             bool isDeprecated,
             bool isExperimental,
             String typeName,
-            String relativePath)?
+            String relativePath,
+            @JsonKey(includeIfNull: false) String? defaultValue)?
         $default,
   ) {
     final _that = this;
@@ -329,7 +344,8 @@ extension ExecutableParameterDeclarationStorageV3Patterns
             _that.isDeprecated,
             _that.isExperimental,
             _that.typeName,
-            _that.relativePath);
+            _that.relativePath,
+            _that.defaultValue);
       case _:
         return null;
     }
@@ -347,7 +363,8 @@ class _ExecutableParameterDeclarationStorageV3
       required this.isDeprecated,
       required this.isExperimental,
       required this.typeName,
-      required this.relativePath})
+      required this.relativePath,
+      @JsonKey(includeIfNull: false) this.defaultValue})
       : super._();
   factory _ExecutableParameterDeclarationStorageV3.fromJson(
           Map<String, dynamic> json) =>
@@ -367,6 +384,9 @@ class _ExecutableParameterDeclarationStorageV3
   final String typeName;
   @override
   final String relativePath;
+  @override
+  @JsonKey(includeIfNull: false)
+  final String? defaultValue;
 
   /// Create a copy of ExecutableParameterDeclarationStorageV3
   /// with the given fields replaced by the non-null parameter values.
@@ -401,17 +421,19 @@ class _ExecutableParameterDeclarationStorageV3
             (identical(other.typeName, typeName) ||
                 other.typeName == typeName) &&
             (identical(other.relativePath, relativePath) ||
-                other.relativePath == relativePath));
+                other.relativePath == relativePath) &&
+            (identical(other.defaultValue, defaultValue) ||
+                other.defaultValue == defaultValue));
   }
 
   @JsonKey(includeFromJson: false, includeToJson: false)
   @override
   int get hashCode => Object.hash(runtimeType, isRequired, isNamed, name,
-      isDeprecated, isExperimental, typeName, relativePath);
+      isDeprecated, isExperimental, typeName, relativePath, defaultValue);
 
   @override
   String toString() {
-    return 'ExecutableParameterDeclarationStorageV3(isRequired: $isRequired, isNamed: $isNamed, name: $name, isDeprecated: $isDeprecated, isExperimental: $isExperimental, typeName: $typeName, relativePath: $relativePath)';
+    return 'ExecutableParameterDeclarationStorageV3(isRequired: $isRequired, isNamed: $isNamed, name: $name, isDeprecated: $isDeprecated, isExperimental: $isExperimental, typeName: $typeName, relativePath: $relativePath, defaultValue: $defaultValue)';
   }
 }
 
@@ -431,7 +453,8 @@ abstract mixin class _$ExecutableParameterDeclarationStorageV3CopyWith<$Res>
       bool isDeprecated,
       bool isExperimental,
       String typeName,
-      String relativePath});
+      String relativePath,
+      @JsonKey(includeIfNull: false) String? defaultValue});
 }
 
 /// @nodoc
@@ -455,6 +478,7 @@ class __$ExecutableParameterDeclarationStorageV3CopyWithImpl<$Res>
     Object? isExperimental = null,
     Object? typeName = null,
     Object? relativePath = null,
+    Object? defaultValue = freezed,
   }) {
     return _then(_ExecutableParameterDeclarationStorageV3(
       isRequired: null == isRequired
@@ -485,6 +509,10 @@ class __$ExecutableParameterDeclarationStorageV3CopyWithImpl<$Res>
           ? _self.relativePath
           : relativePath // ignore: cast_nullable_to_non_nullable
               as String,
+      defaultValue: freezed == defaultValue
+          ? _self.defaultValue
+          : defaultValue // ignore: cast_nullable_to_non_nullable
+              as String?,
     ));
   }
 }

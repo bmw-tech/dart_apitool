@@ -183,6 +183,14 @@ If the flag got removed then this change is non-breaking. Adding an experimental
 
 If the flag got removed then this change is non-breaking. Adding an experimental flag is considered a breaking change.
 
+### CE17
+
+> Executable parameter default value is changed
+
+Changing the default value of an optional parameter is a non-breaking change that requires a minor version bump: callers still compile, but callers omitting the parameter will observe different behavior.
+
+Default values that reference non-public declarations (e.g. `const _Impl()`) cannot be represented and are treated like a missing default. Changing such a default to another non-representable value is not detected, and the message shows `<none or not representable>` for it.
+
 ## Fields
 
 ### CF01
@@ -236,6 +244,20 @@ If it is not readable anymore then this is a breaking change.
 The fact that a field can be written to, changed.
 If it is now writable then this is a non-breaking change.
 If it is not writable anymore then this is a breaking change.
+
+### CF09
+
+> Field constant value changed
+
+Changing the value of a `const` field is a non-breaking change that requires a minor version bump: callers still compile, but observe a different value.
+
+Constant values that reference non-public declarations (e.g. `const _Impl()`) cannot be represented and are shown as `<not representable>`. Changing such a value to another non-representable value is not detected.
+
+### CF10
+
+> Field const modifier changed
+
+Removing `const` from a field is a breaking change, as the field can no longer be used in const contexts (const expressions, default values, annotations, switch cases). Making a non-const field `const` is non-breaking (minor).
 
 ## Entry points
 

@@ -591,13 +591,13 @@ class PackageApiDiffer {
           matchingOldParam,
           matchingNewParam,
           context,
-          isExperimental: matchingNewParam.isExperimental,
+          isExperimental: matchingNewParam.isExperimental || isExperimental,
           typeHierarchy: typeHierarchy,
         ),
       );
     }
 
-    // the remaining old parameters have most probably be removed and the remaining
+    // the remaining old parameters have most probably been removed and the remaining
     // new parameters have most probably been added as parameters with equal name
     // already got matched by [_findMatchingParameters]
     for (final removedParameter in oldParametersCopy) {
@@ -727,6 +727,21 @@ class PackageApiDiffer {
       isExperimental: isExperimental,
       typeHierarchy: typeHierarchy,
     );
+    if (!oldParam.isRequired && !newParam.isRequired) {
+      _comparePropertiesAndAddChange(
+        oldParam.defaultValue,
+        newParam.defaultValue,
+        context,
+        newParam,
+        'Default value of parameter "${oldParam.name}" changed. ${_describeDefaultValue(oldParam.defaultValue)} -> ${_describeDefaultValue(newParam.defaultValue)}',
+        changes,
+        changeCode: ApiChangeCode.ce17,
+        isExperimental: isExperimental,
+        // callers still compile, only the behavior of omitting the parameter
+        // changes
+        isCompatibleChange: true,
+      );
+    }
     return changes;
   }
 
@@ -1100,6 +1115,37 @@ class PackageApiDiffer {
         // the change is compatible if the field gained writability
         isCompatibleChange: newField.isWriteable,
       );
+      if (oldField.isConst != newField.isConst) {
+        // const fields can be used in const contexts (const expressions,
+        // default values, annotations, switch cases), so only removing const
+        // breaks callers
+        _comparePropertiesAndAddChange(
+          oldField.isConst,
+          newField.isConst,
+          context,
+          newField,
+          newField.isConst
+              ? 'Field "${newField.name}" became const'
+              : 'Const modifier of field "${newField.name}" removed',
+          changes,
+          changeCode: ApiChangeCode.cf10,
+          isExperimental: isExperimental,
+          isCompatibleChange: newField.isConst,
+        );
+      } else if (oldField.isConst) {
+        _comparePropertiesAndAddChange(
+          oldField.constantValue,
+          newField.constantValue,
+          context,
+          newField,
+          'Constant value of field "${newField.name}" changed. ${_describeConstantValue(oldField.constantValue)} -> ${_describeConstantValue(newField.constantValue)}',
+          changes,
+          changeCode: ApiChangeCode.cf09,
+          isExperimental: isExperimental,
+          // callers still compile, only the value they observe changes
+          isCompatibleChange: true,
+        );
+      }
 
       return changes;
     });
@@ -1470,6 +1516,17 @@ class PackageApiDiffer {
       );
     }
   }
+
+  /// `api_summary` reports no default value both for parameters without a
+  /// default (or a `null` default) and for defaults that reference
+  /// non-public declarations.
+  static String _describeDefaultValue(String? defaultValue) =>
+      defaultValue ?? '<none or not representable>';
+
+  /// A `const` field always has a value; `api_summary` only omits it if the
+  /// value references non-public declarations.
+  static String _describeConstantValue(String? constantValue) =>
+      constantValue ?? '<not representable>';
 
   void _comparePropertiesAndAddChange<T>(
     T oldValue,
