@@ -1,3 +1,5 @@
+import 'dart:async';
+
 abstract class Value {}
 
 class _Base<T> {
@@ -45,3 +47,53 @@ abstract class _Setter {
 }
 
 abstract class SplitField implements _Getter, _Setter {}
+
+abstract class _FutureOrLoad {
+  FutureOr<int> load();
+  FutureOr<int?> loadNullable();
+}
+
+abstract class _FutureLoad {
+  Future<int> load();
+  Future<int?> loadNullable();
+}
+
+abstract class FutureOrFirst implements _FutureOrLoad, _FutureLoad {}
+
+abstract class FutureFirst implements _FutureLoad, _FutureOrLoad {}
+
+abstract class _NumPick {
+  num pick<E extends num>(E value);
+  Comparable<E> sortKey<E extends Comparable<E>>(E value);
+}
+
+abstract class _BoundPick {
+  E pick<E extends num>(E value);
+  E sortKey<E extends Comparable<E>>(E value);
+}
+
+abstract class NumPickFirst implements _NumPick, _BoundPick {}
+
+abstract class BoundPickFirst implements _BoundPick, _NumPick {}
+
+abstract class _NumRead {
+  num readBound();
+}
+
+abstract class _TypeRead<T> {
+  T readBound();
+}
+
+abstract class ClassBound<T extends int> implements _NumRead, _TypeRead<T> {}
+
+abstract class _ObjectOrNullRead {
+  Object? readAny<E>();
+}
+
+abstract class _UnboundedRead {
+  E readAny<E>();
+}
+
+abstract class UnboundedFirst implements _ObjectOrNullRead, _UnboundedRead {}
+
+abstract class UnboundedSecond implements _UnboundedRead, _ObjectOrNullRead {}

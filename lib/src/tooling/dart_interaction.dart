@@ -10,6 +10,7 @@ import 'package:path/path.dart' as path;
 import 'package:package_config/package_config.dart' as package_config;
 
 import '../errors/errors.dart';
+import '../utils/process_utils.dart' show SubProcessException;
 import '../utils/utils.dart';
 import 'package_tooling.dart';
 
@@ -165,6 +166,8 @@ abstract class DartInteraction {
         stdoutSession: stdoutSession,
         runInShell: runInShell ?? false,
       );
+    } on SubProcessException catch (e) {
+      throw RunDartError(e.toString(), exitCode: e.exitCode);
     } catch (e) {
       throw RunDartError(e.toString());
     }

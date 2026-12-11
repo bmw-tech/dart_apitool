@@ -850,18 +850,47 @@ final class _ApiSummaryModelAdapter {
     // Dart's combined interface uses a signature that is a subtype of every
     // inherited signature. Choosing by declaration order loses narrower returns
     // and wider parameters, including after generic substitution.
-    final selected = [
-      for (final members in inherited.values)
-        members.firstWhere(
-          (candidate) => members.every(
-            (other) => _isFunctionSubtype(
-              _functionType(candidate.memberDeclaration),
-              _functionType(other.memberDeclaration),
+    final ownTypeParameters =
+        _classLikeDeclarations[_DeclarationKey(
+              name: draft.name,
+              libraryUri: draft.libraryUri,
+            )]
+            ?.declaration
+            .typeParameters ??
+        const {};
+    final bounds = <String, api_summary.ApiType>{
+      for (final MapEntry(:key, :value) in ownTypeParameters.entries)
+        if (value != null) key: value,
+    };
+    final selected = <_SourceExecutableData>[];
+    for (final MapEntry(key: memberKey, value: members) in inherited.entries) {
+      final combined = members
+          .where(
+            (candidate) => members.every(
+              (other) => _isFunctionSubtype(
+                _functionType(candidate.memberDeclaration),
+                _functionType(other.memberDeclaration),
+                bounds,
+              ),
             ),
-          ),
-          orElse: () => members.first,
-        ),
-    ];
+          )
+          .firstOrNull;
+      if (combined == null) {
+        // Valid Dart always has a combined member signature, so getting here
+        // means the summary based subtype check is missing a rule. Keep the
+        // first declaration, but make the gap visible.
+        logWarning(
+          'No combined member signature found for '
+          '${draft.name}.$memberKey; using the first inherited declaration.',
+          extras: {
+            'candidates': members
+                .map((m) => _renderType(_functionType(m.memberDeclaration)))
+                .join(' | '),
+          },
+        );
+      }
+      selected.add(combined ?? members.first);
+    }
     final members = _adaptMembers(
       [...draft.sourceExecutables, ...selected]
           .map((executable) => executable.memberDeclaration)
@@ -883,10 +912,13 @@ final class _ApiSummaryModelAdapter {
         isNullable: false,
       );
 
+  /// Whether [sub] is a subtype of [sup]. [bounds] are the bounds of the type
+  /// parameters in scope.
   bool _isFunctionSubtype(
     api_summary.ApiFunctionType sub,
-    api_summary.ApiFunctionType sup,
-  ) {
+    api_summary.ApiFunctionType sup, [
+    Map<String, api_summary.ApiType> bounds = const {},
+  ]) {
     if (sub.typeParameters.length != sup.typeParameters.length) return false;
     // Generic methods may name their bound variables differently.
     final occupiedNames = {
@@ -912,6 +944,7 @@ final class _ApiSummaryModelAdapter {
     final supVariables = variables(sup);
     final subBounds = sub.typeParameters.values.toList();
     final supBounds = sup.typeParameters.values.toList();
+    final scope = {...bounds};
     for (var i = 0; i < subBounds.length; i++) {
       final subBound = _substituteType(
         subBounds[i] ?? _asNullable(_coreType('Object')),
@@ -921,14 +954,16 @@ final class _ApiSummaryModelAdapter {
         supBounds[i] ?? _asNullable(_coreType('Object')),
         supVariables,
       );
-      if (!_isSummarySubtype(subBound, supBound) ||
-          !_isSummarySubtype(supBound, subBound)) {
+      if (!_isSummarySubtype(subBound, supBound, scope) ||
+          !_isSummarySubtype(supBound, subBound, scope)) {
         return false;
       }
+      scope[canonicalNames[i]] = subBound;
     }
     if (!_isSummarySubtype(
       _substituteType(sub.returnType, subVariables),
       _substituteType(sup.returnType, supVariables),
+      scope,
     )) {
       return false;
     }
@@ -943,6 +978,7 @@ final class _ApiSummaryModelAdapter {
         _isSummarySubtype(
           _substituteType(sup.type, supVariables),
           _substituteType(sub.type, subVariables),
+          scope,
         );
     for (var i = 0; i < supPositional.length; i++) {
       if (!accepts(subPositional[i], supPositional[i])) return false;
@@ -964,15 +1000,57 @@ final class _ApiSummaryModelAdapter {
   }
 
   /// Subtyping of summarized signatures, without resolving the package again.
-  bool _isSummarySubtype(api_summary.ApiType sub, api_summary.ApiType sup) {
-    bool nullable(api_summary.ApiType type) => switch (type) {
+  ///
+  /// [bounds] are the bounds of the type parameters in scope; type parameters
+  /// without one are bound by `Object?`.
+  bool _isSummarySubtype(
+    api_summary.ApiType sub,
+    api_summary.ApiType sup, [
+    Map<String, api_summary.ApiType> bounds = const {},
+  ]) {
+    bool isSubtype(api_summary.ApiType sub, api_summary.ApiType sup) =>
+        _isSummarySubtype(sub, sup, bounds);
+    bool acceptsNull(api_summary.ApiType type) => switch (type) {
       api_summary.ApiDynamicType() || api_summary.ApiVoidType() => true,
       api_summary.ApiInterfaceType(name: 'Null', libraryUri: 'dart:core') =>
         true,
+      // `FutureOr<T?>` contains `null` even without its own `?`.
+      api_summary.ApiInterfaceType(
+        name: 'FutureOr',
+        libraryUri: 'dart:async',
+        :final isNullable,
+        :final typeArguments,
+      ) =>
+        isNullable ||
+            typeArguments.length != 1 ||
+            acceptsNull(typeArguments.single),
       api_summary.ApiInterfaceType(:final isNullable) ||
       api_summary.ApiTypeParameterType(:final isNullable) ||
       api_summary.ApiFunctionType(:final isNullable) ||
       api_summary.ApiRecordType(:final isNullable) => isNullable,
+    };
+    // Whether [type] may evaluate to `null` (so it is not a subtype of
+    // non-nullable `Object`). Type parameters without an explicit bound are
+    // bound by `Object?` and are therefore potentially nullable.
+    bool potentiallyNullable(
+      api_summary.ApiType type, [
+      Set<String> visited = const {},
+    ]) => switch (type) {
+      api_summary.ApiTypeParameterType(:final name, :final isNullable) =>
+        isNullable ||
+            (!visited.contains(name) &&
+                (bounds[name] == null ||
+                    potentiallyNullable(bounds[name]!, {...visited, name}))),
+      api_summary.ApiInterfaceType(
+        name: 'FutureOr',
+        libraryUri: 'dart:async',
+        :final isNullable,
+        :final typeArguments,
+      ) =>
+        isNullable ||
+            typeArguments.length != 1 ||
+            potentiallyNullable(typeArguments.single, visited),
+      _ => acceptsNull(type),
     };
     if (sup is api_summary.ApiDynamicType || sup is api_summary.ApiVoidType) {
       return true;
@@ -980,17 +1058,37 @@ final class _ApiSummaryModelAdapter {
     if (sup is api_summary.ApiInterfaceType &&
         sup.libraryUri == 'dart:core' &&
         sup.name == 'Object' &&
-        (sup.isNullable || !nullable(sub))) {
+        (sup.isNullable || !potentiallyNullable(sub))) {
       return true;
     }
     if (sub is api_summary.ApiInterfaceType && sub.libraryUri == 'dart:core') {
-      if (sub.name == 'Never') return !sub.isNullable || nullable(sup);
-      if (sub.name == 'Null') return nullable(sup);
+      if (sub.name == 'Never') return !sub.isNullable || acceptsNull(sup);
+      if (sub.name == 'Null') return acceptsNull(sup);
     }
-    if (nullable(sub) && !nullable(sup)) return false;
+    // `FutureOr<S>` is the union of `Future<S>` and `S`.
+    if (_futureOrArgument(sub) case final argument?) {
+      final isNullable = (sub as api_summary.ApiInterfaceType).isNullable;
+      return isSubtype(_future(argument, isNullable: isNullable), sup) &&
+          isSubtype(isNullable ? _asNullable(argument) : argument, sup);
+    }
+    if (_futureOrArgument(sup) case final argument?) {
+      final isNullable = (sup as api_summary.ApiInterfaceType).isNullable;
+      return isSubtype(sub, _future(argument, isNullable: isNullable)) ||
+          isSubtype(sub, isNullable ? _asNullable(argument) : argument);
+    }
     if (sub is api_summary.ApiTypeParameterType &&
-        sup is api_summary.ApiTypeParameterType) {
-      return sub.name == sup.name;
+        sup is api_summary.ApiTypeParameterType &&
+        sub.name == sup.name) {
+      return !sub.isNullable || sup.isNullable;
+    }
+    if (potentiallyNullable(sub) && !acceptsNull(sup)) return false;
+    if (sub is api_summary.ApiTypeParameterType) {
+      // A type parameter is a subtype of everything its bound is. Unbounded
+      // type parameters default to `Object?`, whose supertypes (`Object?`,
+      // `dynamic`, `void`, `FutureOr<Object?>`) are already handled above.
+      final bound = bounds[sub.name];
+      if (bound == null) return false;
+      return isSubtype(sub.isNullable ? _asNullable(bound) : bound, sup);
     }
     if (sup is api_summary.ApiInterfaceType &&
         sup.libraryUri == 'dart:core' &&
@@ -1000,7 +1098,7 @@ final class _ApiSummaryModelAdapter {
     }
     if (sub is api_summary.ApiFunctionType &&
         sup is api_summary.ApiFunctionType) {
-      return _isFunctionSubtype(sub, sup);
+      return _isFunctionSubtype(sub, sup, bounds);
     }
     if (sub is api_summary.ApiRecordType && sup is api_summary.ApiRecordType) {
       if (sub.positionalFields.length != sup.positionalFields.length ||
@@ -1008,10 +1106,7 @@ final class _ApiSummaryModelAdapter {
         return false;
       }
       for (var i = 0; i < sub.positionalFields.length; i++) {
-        if (!_isSummarySubtype(
-          sub.positionalFields[i],
-          sup.positionalFields[i],
-        )) {
+        if (!isSubtype(sub.positionalFields[i], sup.positionalFields[i])) {
           return false;
         }
       }
@@ -1021,7 +1116,7 @@ final class _ApiSummaryModelAdapter {
       return sup.namedFields.every(
         (field) =>
             fields.containsKey(field.name) &&
-            _isSummarySubtype(fields[field.name]!, field.type),
+            isSubtype(fields[field.name]!, field.type),
       );
     }
     if (sub is! api_summary.ApiInterfaceType ||
@@ -1034,7 +1129,7 @@ final class _ApiSummaryModelAdapter {
             _normalizeLibraryUri(sup.libraryUri) &&
         candidate.typeArguments.length == sup.typeArguments.length &&
         candidate.typeArguments.indexed.every(
-          (entry) => _isSummarySubtype(entry.$2, sup.typeArguments[entry.$1]),
+          (entry) => isSubtype(entry.$2, sup.typeArguments[entry.$1]),
         );
     if (matches(sub)) return true;
     final uri = _normalizeLibraryUri(sub.libraryUri);
@@ -1048,6 +1143,29 @@ final class _ApiSummaryModelAdapter {
       return bound is api_summary.ApiInterfaceType && matches(bound);
     });
   }
+
+  /// The `T` of [type] if it is a `FutureOr<T>`.
+  api_summary.ApiType? _futureOrArgument(api_summary.ApiType type) =>
+      switch (type) {
+        api_summary.ApiInterfaceType(
+          name: 'FutureOr',
+          libraryUri: 'dart:async',
+          :final typeArguments,
+        )
+            when typeArguments.length == 1 =>
+          typeArguments.single,
+        _ => null,
+      };
+
+  api_summary.ApiInterfaceType _future(
+    api_summary.ApiType argument, {
+    required bool isNullable,
+  }) => api_summary.ApiInterfaceType(
+    name: 'Future',
+    libraryUri: 'dart:async',
+    typeArguments: [argument],
+    isNullable: isNullable,
+  );
 
   /// The types [declaration] directly extends, implements or mixes in.
   List<api_summary.ApiType> _directSuperTypes(

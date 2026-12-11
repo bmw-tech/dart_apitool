@@ -10,6 +10,7 @@ void main() {
           RunDartError(
             'Exception: Because temp_package depends on foo ^1.0.0 which '
             'requires SDK version >=2.10.0 <3.0.0, version solving failed.',
+            exitCode: 1,
           ),
         ),
         isTrue,
@@ -22,6 +23,7 @@ void main() {
           RunDartError(
             'Exception: Got socket error trying to find package foo at '
             'https://pub.dev.',
+            exitCode: 69,
           ),
         ),
         isFalse,
@@ -37,6 +39,45 @@ void main() {
         ),
         isFalse,
       );
+    });
+
+    test('returns false for unavailable packages', () {
+      expect(
+        PubInteraction.isVersionSolvingFailure(
+          RunDartError(
+            'Exception: Because temp_package depends on foo any which '
+            "doesn't exist (could not find package foo at https://pub.dev), "
+            'version solving failed.',
+            exitCode: 69,
+          ),
+        ),
+        isFalse,
+      );
+    });
+
+    test('returns false without an exit code', () {
+      expect(
+        PubInteraction.isVersionSolvingFailure(
+          RunDartError('version solving failed.'),
+        ),
+        isFalse,
+      );
+    });
+  });
+
+  group('PubInteraction.combinedFallbackError', () {
+    test('reports the strict and the retry error', () {
+      final error = PubInteraction.combinedFallbackError(
+        RunDartError('strict failure', exitCode: 1),
+        RunDartError('retry failure', exitCode: 65),
+      );
+      expect(error.message, contains('strict failure'));
+      expect(error.message, contains('retry failure'));
+      expect(
+        error.message.indexOf('strict failure'),
+        lessThan(error.message.indexOf('retry failure')),
+      );
+      expect(error.exitCode, 65);
     });
   });
 }

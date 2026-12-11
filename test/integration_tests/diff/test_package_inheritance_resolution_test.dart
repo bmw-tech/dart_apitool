@@ -103,6 +103,31 @@ void main() {
       );
     });
   }
+  ExecutableDeclaration member(String interface, String name) => declaration(
+    oldApi,
+    interface,
+  ).executableDeclarations.singleWhere((m) => m.name == name);
+
+  for (final name in ['FutureOrFirst', 'FutureFirst']) {
+    test('$name prefers Future over FutureOr returns', () {
+      expect(member(name, 'load').returnTypeName, 'Future<int>');
+      expect(member(name, 'loadNullable').returnTypeName, 'Future<int?>');
+    });
+  }
+  for (final name in ['NumPickFirst', 'BoundPickFirst']) {
+    test('$name compares type parameters through their bounds', () {
+      expect(member(name, 'pick').returnTypeName, 'E');
+      expect(member(name, 'sortKey').returnTypeName, 'E');
+    });
+  }
+  test('class type parameters are compared through their bounds', () {
+    expect(member('ClassBound', 'readBound').returnTypeName, 'T');
+  });
+  for (final name in ['UnboundedFirst', 'UnboundedSecond']) {
+    test('$name treats unbounded type parameters as bound by Object?', () {
+      expect(member(name, 'readAny').returnTypeName, 'E');
+    });
+  }
   test('explicit overrides are retained', () {
     expect(
       declaration(oldApi, 'OwnOverride').executableDeclarations
