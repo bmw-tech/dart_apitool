@@ -119,12 +119,22 @@ jobs:
   test:
     needs: [check_label, get_flutter_version]
     strategy:
+      fail-fast: false
       matrix:
         platform: [ubuntu-latest, macOS-latest, windows-latest]
     runs-on: ${{ matrix.platform }}
     
     steps:
       - uses: actions/checkout@v3
+
+      - name: Ensure unzip is available on Windows
+        if: matrix.platform == 'windows-latest'
+        shell: bash
+        run: |
+          if ! command -v unzip >/dev/null 2>&1; then
+            choco install unzip -y --no-progress
+            echo 'C:\ProgramData\chocolatey\bin' >> "$GITHUB_PATH"
+          fi
 
       - uses: subosito/flutter-action@v2
         with:
