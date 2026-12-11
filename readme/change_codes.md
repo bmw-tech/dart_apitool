@@ -95,7 +95,7 @@ Removing a parameter of an executable is always a breaking change as a library u
 
 > Executable parameter(s) are added
 
-Here it depends. If the parameter is an optional one then we have a non-breaking change. If it is a required parameter then this change is breaking.
+Here it depends. If the parameter is a required parameter then this change is breaking. If the parameter is optional, it is non-breaking for non-overridable declarations (top-level functions, constructors, static methods, extension and extension type methods, enum methods, and instance methods on `final` or `sealed` classes), and breaking for instance methods on classes or mixins that external consumers can extend or implement (unless `--ignore-requiredness` is enabled).
 
 ### CE03
 
