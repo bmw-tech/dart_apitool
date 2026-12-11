@@ -87,3 +87,15 @@ abstract class _TypeRead<T> {
 }
 
 abstract class ClassBound<T extends int> implements _NumRead, _TypeRead<T> {}
+
+abstract class _ObjectOrNullRead {
+  Object? readAny<E>();
+}
+
+abstract class _UnboundedRead {
+  E readAny<E>();
+}
+
+abstract class UnboundedFirst implements _ObjectOrNullRead, _UnboundedRead {}
+
+abstract class UnboundedSecond implements _UnboundedRead, _ObjectOrNullRead {}

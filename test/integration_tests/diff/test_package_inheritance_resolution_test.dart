@@ -123,6 +123,11 @@ void main() {
   test('class type parameters are compared through their bounds', () {
     expect(member('ClassBound', 'readBound').returnTypeName, 'T');
   });
+  for (final name in ['UnboundedFirst', 'UnboundedSecond']) {
+    test('$name treats unbounded type parameters as bound by Object?', () {
+      expect(member(name, 'readAny').returnTypeName, 'E');
+    });
+  }
   test('explicit overrides are retained', () {
     expect(
       declaration(oldApi, 'OwnOverride').executableDeclarations

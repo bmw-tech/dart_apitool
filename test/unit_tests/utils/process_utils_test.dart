@@ -17,7 +17,7 @@ void main() {
               .having(
                 (e) => e.toString(),
                 'toString',
-                startsWith('Exception: '),
+                allOf(startsWith('Exception: '), contains(', exit code: ')),
               ),
         ),
       );

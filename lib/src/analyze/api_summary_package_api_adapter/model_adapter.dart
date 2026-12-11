@@ -879,7 +879,7 @@ final class _ApiSummaryModelAdapter {
         // Valid Dart always has a combined member signature, so getting here
         // means the summary based subtype check is missing a rule. Keep the
         // first declaration, but make the gap visible.
-        logMessage(
+        logWarning(
           'No combined member signature found for '
           '${draft.name}.$memberKey; using the first inherited declaration.',
           extras: {
@@ -1010,7 +1010,7 @@ final class _ApiSummaryModelAdapter {
   ]) {
     bool isSubtype(api_summary.ApiType sub, api_summary.ApiType sup) =>
         _isSummarySubtype(sub, sup, bounds);
-    bool nullable(api_summary.ApiType type) => switch (type) {
+    bool acceptsNull(api_summary.ApiType type) => switch (type) {
       api_summary.ApiDynamicType() || api_summary.ApiVoidType() => true,
       api_summary.ApiInterfaceType(name: 'Null', libraryUri: 'dart:core') =>
         true,
@@ -1023,11 +1023,34 @@ final class _ApiSummaryModelAdapter {
       ) =>
         isNullable ||
             typeArguments.length != 1 ||
-            nullable(typeArguments.single),
+            acceptsNull(typeArguments.single),
       api_summary.ApiInterfaceType(:final isNullable) ||
       api_summary.ApiTypeParameterType(:final isNullable) ||
       api_summary.ApiFunctionType(:final isNullable) ||
       api_summary.ApiRecordType(:final isNullable) => isNullable,
+    };
+    // Whether [type] may evaluate to `null` (so it is not a subtype of
+    // non-nullable `Object`). Type parameters without an explicit bound are
+    // bound by `Object?` and are therefore potentially nullable.
+    bool potentiallyNullable(
+      api_summary.ApiType type, [
+      Set<String> visited = const {},
+    ]) => switch (type) {
+      api_summary.ApiTypeParameterType(:final name, :final isNullable) =>
+        isNullable ||
+            (!visited.contains(name) &&
+                (bounds[name] == null ||
+                    potentiallyNullable(bounds[name]!, {...visited, name}))),
+      api_summary.ApiInterfaceType(
+        name: 'FutureOr',
+        libraryUri: 'dart:async',
+        :final isNullable,
+        :final typeArguments,
+      ) =>
+        isNullable ||
+            typeArguments.length != 1 ||
+            potentiallyNullable(typeArguments.single, visited),
+      _ => acceptsNull(type),
     };
     if (sup is api_summary.ApiDynamicType || sup is api_summary.ApiVoidType) {
       return true;
@@ -1035,12 +1058,12 @@ final class _ApiSummaryModelAdapter {
     if (sup is api_summary.ApiInterfaceType &&
         sup.libraryUri == 'dart:core' &&
         sup.name == 'Object' &&
-        (sup.isNullable || !nullable(sub))) {
+        (sup.isNullable || !potentiallyNullable(sub))) {
       return true;
     }
     if (sub is api_summary.ApiInterfaceType && sub.libraryUri == 'dart:core') {
-      if (sub.name == 'Never') return !sub.isNullable || nullable(sup);
-      if (sub.name == 'Null') return nullable(sup);
+      if (sub.name == 'Never') return !sub.isNullable || acceptsNull(sup);
+      if (sub.name == 'Null') return acceptsNull(sup);
     }
     // `FutureOr<S>` is the union of `Future<S>` and `S`.
     if (_futureOrArgument(sub) case final argument?) {
@@ -1053,12 +1076,16 @@ final class _ApiSummaryModelAdapter {
       return isSubtype(sub, _future(argument, isNullable: isNullable)) ||
           isSubtype(sub, isNullable ? _asNullable(argument) : argument);
     }
-    if (nullable(sub) && !nullable(sup)) return false;
+    if (sub is api_summary.ApiTypeParameterType &&
+        sup is api_summary.ApiTypeParameterType &&
+        sub.name == sup.name) {
+      return !sub.isNullable || sup.isNullable;
+    }
+    if (potentiallyNullable(sub) && !acceptsNull(sup)) return false;
     if (sub is api_summary.ApiTypeParameterType) {
-      if (sup is api_summary.ApiTypeParameterType && sub.name == sup.name) {
-        return true;
-      }
-      // A type parameter is a subtype of everything its bound is.
+      // A type parameter is a subtype of everything its bound is. Unbounded
+      // type parameters default to `Object?`, whose supertypes (`Object?`,
+      // `dynamic`, `void`, `FutureOr<Object?>`) are already handled above.
       final bound = bounds[sub.name];
       if (bound == null) return false;
       return isSubtype(sub.isNullable ? _asNullable(bound) : bound, sup);
