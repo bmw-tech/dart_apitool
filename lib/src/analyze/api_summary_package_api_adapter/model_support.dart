@@ -62,6 +62,8 @@ final class _InterfaceDraft {
   final bool isExperimental;
   final bool isSealed;
   final bool isAbstract;
+  final bool isFinal;
+  final bool allowsSubtyping;
   final List<String> typeParameterNames;
   final Set<String> superTypeNames;
   final List<ExecutableDeclaration> executableDeclarations;
@@ -82,6 +84,8 @@ final class _InterfaceDraft {
     required this.isExperimental,
     required this.isSealed,
     required this.isAbstract,
+    this.isFinal = false,
+    this.allowsSubtyping = true,
     required this.typeParameterNames,
     required this.superTypeNames,
     required this.executableDeclarations,
@@ -111,6 +115,8 @@ final class _InterfaceDraft {
       isExperimental: isExperimental,
       isSealed: isSealed,
       isAbstract: isAbstract,
+      isFinal: isFinal,
+      allowsSubtyping: allowsSubtyping,
       typeUsages: typeUsages,
       typeParameterNames: typeParameterNames,
       superTypeNames: superTypeNames,
@@ -132,6 +138,8 @@ final class _InterfaceDraft {
       isExperimental: isExperimental,
       isSealed: isSealed,
       isAbstract: isAbstract,
+      isFinal: isFinal,
+      allowsSubtyping: allowsSubtyping,
       typeParameterNames: typeParameterNames,
       superTypeNames: superTypeNames,
       executableDeclarations: executableDeclarations,
@@ -155,6 +163,8 @@ final class _InterfaceDraft {
       isExperimental: isExperimental || other.isExperimental,
       isSealed: isSealed || other.isSealed,
       isAbstract: isAbstract || other.isAbstract,
+      isFinal: isFinal || other.isFinal,
+      allowsSubtyping: allowsSubtyping && other.allowsSubtyping,
       typeParameterNames: typeParameterNames,
       superTypeNames: {...superTypeNames, ...other.superTypeNames},
       executableDeclarations: executableDeclarations,
@@ -178,6 +188,8 @@ final class _InterfaceDraft {
       isExperimental: isExperimental,
       isSealed: isSealed,
       isAbstract: isAbstract,
+      isFinal: isFinal,
+      allowsSubtyping: allowsSubtyping,
       typeParameterNames: typeParameterNames,
       superTypeNames: superTypeNames,
       executableDeclarations: executableDeclarations,

@@ -30,16 +30,29 @@ void main() {
       final retriever_5_0_0 = PackageApiRetriever(packageName, '5.0.0');
       final retriever_5_1_0 = PackageApiRetriever(packageName, '5.1.0');
       late PackageApiDiffResult diffResult;
+      late PackageApiDiffResult ignoredRequirednessDiffResult;
 
       setUpAll(() async {
-        diffResult = PackageApiDiffer().diff(
-          oldApi: await retriever_5_0_0.retrieve(),
-          newApi: await retriever_5_1_0.retrieve(),
-        );
+        final oldApi = await retriever_5_0_0.retrieve();
+        final newApi = await retriever_5_1_0.retrieve();
+        diffResult = PackageApiDiffer().diff(oldApi: oldApi, newApi: newApi);
+        ignoredRequirednessDiffResult = PackageApiDiffer(
+          options: const PackageApiDifferOptions(doIgnoreRequiredness: true),
+        ).diff(oldApi: oldApi, newApi: newApi);
       });
 
-      test('is non-breaking change', () {
-        final isBreakingChange = diffResult.apiChanges.any(
+      test(
+        'is breaking change due to optional parameters on non-final classes',
+        () {
+          final isBreakingChange = diffResult.apiChanges.any(
+            (element) => element.isBreaking,
+          );
+          expect(isBreakingChange, isTrue);
+        },
+      );
+
+      test('is non-breaking change when ignoring requiredness', () {
+        final isBreakingChange = ignoredRequirednessDiffResult.apiChanges.any(
           (element) => element.isBreaking,
         );
         expect(isBreakingChange, isFalse);
