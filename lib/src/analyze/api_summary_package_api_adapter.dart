@@ -112,8 +112,19 @@ final class ApiSummaryPackageApiAdapter {
       minSdkVersion = sdkVersion;
     }
     final isFlutter = PackageTooling.isFlutterPackage(pubSpec);
-    final packageDependencies =
-        PackageDependenciesHelper.getPackageDependencies(pubSpec);
+    // `api_summary` lists the dependencies whose declarations are part of
+    // the public API (re-exported or used in public signatures).
+    final publicApiDependencies = filteredSummary.dependencies.keys.toSet();
+    final packageDependencies = [
+      for (final dependency in PackageDependenciesHelper.getPackageDependencies(
+        pubSpec,
+      ))
+        dependency.copyWith(
+          isReferencedInPublicApi: publicApiDependencies.contains(
+            dependency.packageName,
+          ),
+        ),
+    ];
 
     return PackageApi(
       packageName: pubSpec.name,

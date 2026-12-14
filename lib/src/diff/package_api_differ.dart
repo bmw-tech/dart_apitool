@@ -52,6 +52,11 @@ class PackageApiDiffer {
     );
 
     try {
+      final memberRules = _calculateMemberRules(
+        oldApi.interfaceDeclarations,
+        oldApi.typeAliasDeclarations,
+      );
+      final swaps = _findTypeAliasInterfaceSwaps(oldApi, newApi);
       final changes = [
         ..._calculateInterfacesDiff(
           oldApi.interfaceDeclarations,
@@ -59,6 +64,15 @@ class PackageApiDiffer {
           Stack<Declaration>(),
           isExperimental: false,
           typeHierarchy: mergedTypeHierarchy,
+          memberRules: memberRules,
+          swaps: swaps,
+        ),
+        ..._calculateTypeAliasesDiff(
+          oldApi.typeAliasDeclarations,
+          newApi.typeAliasDeclarations,
+          Stack<Declaration>(),
+          typeHierarchy: mergedTypeHierarchy,
+          swaps: swaps,
         ),
         ..._calculateExecutablesDiff(
           oldApi.executableDeclarations,
@@ -122,6 +136,186 @@ class PackageApiDiffer {
     return merged;
   }
 
+  /// Determines for every interface of the old API how external code can
+  /// use its instance members (see [_MemberRules]).
+  Map<InterfaceDeclaration, _MemberRules> _calculateMemberRules(
+    List<InterfaceDeclaration> interfaces,
+    List<TypeAliasDeclaration> typeAliases,
+  ) {
+    // private declarations can only be referred to by name through a public
+    // type alias. Otherwise external code can neither create, implement,
+    // extend nor mix them in.
+    final aliasedTypeNames = {
+      for (final typeAlias in typeAliases)
+        _baseTypeName(typeAlias.aliasedTypeName),
+    };
+    bool isNameable(InterfaceDeclaration interface) =>
+        !interface.name.startsWith('_') ||
+        aliasedTypeNames.contains(interface.name);
+
+    final interfacesByName = <String, List<InterfaceDeclaration>>{};
+    for (final interface in interfaces) {
+      interfacesByName.putIfAbsent(interface.name, () => []).add(interface);
+    }
+
+    // For sealed declarations the public subtypes decide how external code
+    // can use the members. A missing subtype is treated conservatively.
+    bool anySealedSubtype(
+      InterfaceDeclaration sealed,
+      Set<InterfaceDeclaration> visited,
+      bool Function(InterfaceDeclaration, Set<InterfaceDeclaration>) test,
+    ) {
+      for (final subtypeName in sealed.sealedSubtypeNames) {
+        final subtypes = interfacesByName[subtypeName];
+        if (subtypes == null || subtypes.isEmpty) {
+          return true;
+        }
+        if (subtypes.any(
+          (subtype) =>
+              !visited.contains(subtype) &&
+              test(subtype, {...visited, subtype}),
+        )) {
+          return true;
+        }
+      }
+      return false;
+    }
+
+    bool canMembersBeOverridden(
+      InterfaceDeclaration interface,
+      Set<InterfaceDeclaration> visited,
+    ) {
+      if (!isNameable(interface)) {
+        return false;
+      }
+      if (interface.isSealed) {
+        return anySealedSubtype(interface, visited, canMembersBeOverridden);
+      }
+      return interface.canBeImplemented ||
+          interface.canBeExtended ||
+          interface.canBeMixedIn;
+    }
+
+    bool isAddingMembersBreaking(
+      InterfaceDeclaration interface,
+      Set<InterfaceDeclaration> visited,
+    ) {
+      if (!isNameable(interface)) {
+        return false;
+      }
+      if (interface.isSealed) {
+        return anySealedSubtype(interface, visited, isAddingMembersBreaking);
+      }
+      if (interface.canBeImplemented) {
+        // implementers have to implement every new member
+        return true;
+      }
+      // subtypes created with `extends` or `with` inherit new concrete
+      // members but have to implement new abstract members. The model doesn't
+      // know if a member is abstract, so this is only safe if the declaration
+      // can't have abstract members.
+      final mayHaveAbstractMembers =
+          interface.isAbstract ||
+          interface.kind == InterfaceKind.mixinDeclaration;
+      return (interface.canBeExtended || interface.canBeMixedIn) &&
+          mayHaveAbstractMembers;
+    }
+
+    return Map.identity()..addEntries(
+      interfaces.map(
+        (interface) => MapEntry(
+          interface,
+          _MemberRules(
+            isAddingInstanceMembersBreaking:
+                !options.doIgnoreRequiredness &&
+                isAddingMembersBreaking(interface, {interface}),
+            canInstanceMembersBeOverridden:
+                !options.doIgnoreRequiredness &&
+                canMembersBeOverridden(interface, {interface}),
+            canConstructorsBeCalled: isNameable(interface),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// Finds interfaces that got replaced by type aliases (and vice versa)
+  /// without changing the type that is referred to by the name.
+  _TypeAliasInterfaceSwaps _findTypeAliasInterfaceSwaps(
+    PackageApi oldApi,
+    PackageApi newApi,
+  ) {
+    final swaps = _TypeAliasInterfaceSwaps();
+    bool hasInterfaceNamed(PackageApi api, String name) =>
+        api.interfaceDeclarations.any((i) => i.name == name);
+    bool hasTypeAliasNamed(PackageApi api, String name) =>
+        api.typeAliasDeclarations.any((t) => t.name == name);
+    InterfaceDeclaration? singleInterfaceNamed(PackageApi api, String name) {
+      final candidates = api.interfaceDeclarations.where((i) => i.name == name);
+      return candidates.length == 1 ? candidates.single : null;
+    }
+
+    // class -> typedef: `class OldName` became `typedef OldName = NewName;`
+    for (final newTypeAlias in newApi.typeAliasDeclarations) {
+      final oldInterface = singleInterfaceNamed(oldApi, newTypeAlias.name);
+      if (oldInterface == null ||
+          hasInterfaceNamed(newApi, newTypeAlias.name) ||
+          hasTypeAliasNamed(oldApi, newTypeAlias.name)) {
+        continue;
+      }
+      final aliasedInterface = newTypeAlias.isFunctionTypeAlias
+          ? null
+          : singleInterfaceNamed(
+              newApi,
+              _baseTypeName(newTypeAlias.aliasedTypeName),
+            );
+      swaps.interfacesReplacedByTypeAliases[oldInterface] = (
+        typeAlias: newTypeAlias,
+        aliasedInterface: aliasedInterface,
+      );
+    }
+
+    // typedef -> class: `typedef C = _C;` became `class C`
+    for (final oldTypeAlias in oldApi.typeAliasDeclarations) {
+      final newInterface = singleInterfaceNamed(newApi, oldTypeAlias.name);
+      if (newInterface == null ||
+          hasInterfaceNamed(oldApi, oldTypeAlias.name) ||
+          hasTypeAliasNamed(newApi, oldTypeAlias.name)) {
+        continue;
+      }
+      final aliasedTypeName = _baseTypeName(oldTypeAlias.aliasedTypeName);
+      // only an alias of a type that can't be referred to by other means can
+      // be replaced by a class without breaking existing subtype
+      // relationships
+      final isCompatible =
+          !oldTypeAlias.isFunctionTypeAlias &&
+          aliasedTypeName.startsWith('_') &&
+          !hasInterfaceNamed(newApi, aliasedTypeName);
+      final aliasedInterface = isCompatible
+          ? singleInterfaceNamed(oldApi, aliasedTypeName)
+          : null;
+      swaps.typeAliasesReplacedByInterfaces[oldTypeAlias] = (
+        interface: newInterface,
+        aliasedInterface: aliasedInterface,
+        isCompatible: isCompatible,
+      );
+    }
+    return swaps;
+  }
+
+  /// returns the name of the given type without type arguments and nullability
+  static String _baseTypeName(String typeName) {
+    var result = typeName;
+    final genericStart = result.indexOf('<');
+    if (genericStart != -1) {
+      result = result.substring(0, genericStart);
+    }
+    if (result.endsWith('?')) {
+      result = result.substring(0, result.length - 1);
+    }
+    return result;
+  }
+
   String _interfaceNameWithoutNamespace(String fullName) {
     final lastDotIndex = fullName.lastIndexOf('.');
     if (lastDotIndex == -1) {
@@ -136,10 +330,38 @@ class PackageApiDiffer {
     Stack<Declaration> context, {
     required bool isExperimental,
     required TypeHierarchy typeHierarchy,
+    required Map<InterfaceDeclaration, _MemberRules> memberRules,
+    required _TypeAliasInterfaceSwaps swaps,
   }) {
+    // interfaces that got replaced by a type alias (or the other way round)
+    // are compared with the interface the name refers to now
+    final swappedMatches = <InterfaceDeclaration, InterfaceDeclaration>{};
+    for (final MapEntry(key: oldInterface, :value)
+        in swaps.interfacesReplacedByTypeAliases.entries) {
+      if (value.aliasedInterface != null) {
+        swappedMatches[oldInterface] = value.aliasedInterface!;
+      }
+    }
+    for (final value in swaps.typeAliasesReplacedByInterfaces.values) {
+      if (value.aliasedInterface != null) {
+        swappedMatches[value.aliasedInterface!] = value.interface;
+      }
+    }
+    final swappedOldInterfaces = {
+      ...swaps.interfacesReplacedByTypeAliases.keys,
+      ...swappedMatches.keys,
+    };
+    final swappedNewInterfaces = {
+      for (final newInterface in swappedMatches.values)
+        if (!oldInterfaces.any((i) => i.name == newInterface.name))
+          newInterface,
+      for (final value in swaps.typeAliasesReplacedByInterfaces.values)
+        value.interface,
+    };
+
     final interfaceListDiff = _diffIterables<InterfaceDeclaration>(
-      oldInterfaces,
-      newInterfaces,
+      oldInterfaces.where((i) => !swappedOldInterfaces.contains(i)),
+      newInterfaces.where((i) => !swappedNewInterfaces.contains(i)),
       (oldInterface, newInterface) {
         // if the names are not the same, we already have a mismatch
         if (_interfaceNameWithoutNamespace(oldInterface.name) !=
@@ -171,8 +393,10 @@ class PackageApiDiffer {
       },
     );
     final changes = <ApiChange>[];
-    for (final oldInterface in interfaceListDiff.matches.keys) {
-      final newInterface = interfaceListDiff.matches[oldInterface]!;
+    for (final MapEntry(key: oldInterface, value: newInterface) in [
+      ...interfaceListDiff.matches.entries,
+      ...swappedMatches.entries,
+    ]) {
       changes.addAll(
         _calculateInterfaceDiff(
           oldInterface,
@@ -180,6 +404,7 @@ class PackageApiDiffer {
           context,
           isExperimental: newInterface.isExperimental || isExperimental,
           typeHierarchy: typeHierarchy,
+          memberRules: memberRules[oldInterface] ?? _MemberRules.callerOnly,
         ),
       );
     }
@@ -216,17 +441,15 @@ class PackageApiDiffer {
     Stack<Declaration> context, {
     required bool isExperimental,
     required TypeHierarchy typeHierarchy,
+    required _MemberRules memberRules,
   }) {
     return _executeInContext(context, newInterface, (context) {
-      // we treat the new interface as required if it is and we do not ignore the requiredness of interfaces
-      final treatNewInterfaceAsRequired =
-          newInterface.isRequired && !options.doIgnoreRequiredness;
       final changes = [
         ..._calculateExecutablesDiff(
           oldInterface.executableDeclarations,
           newInterface.executableDeclarations,
           context,
-          isInterfaceRequired: treatNewInterfaceAsRequired,
+          memberRules: memberRules,
           isExperimental: isExperimental,
           typeHierarchy: typeHierarchy,
         ),
@@ -234,7 +457,7 @@ class PackageApiDiffer {
           oldInterface.fieldDeclarations,
           newInterface.fieldDeclarations,
           context,
-          isInterfaceRequired: treatNewInterfaceAsRequired,
+          memberRules: memberRules,
           isExperimental: isExperimental,
           typeHierarchy: typeHierarchy,
         ),
@@ -248,8 +471,35 @@ class PackageApiDiffer {
           oldInterface.typeParameterNames,
           newInterface.typeParameterNames,
           context,
-          isInterfaceRequired: treatNewInterfaceAsRequired,
+          oldTypeParameterBounds: oldInterface.typeParameterBounds,
+          newTypeParameterBounds: newInterface.typeParameterBounds,
           isExperimental: isExperimental,
+          typeHierarchy: typeHierarchy,
+        ),
+        ..._calculateInterfaceKindAndModifiersDiff(
+          oldInterface,
+          newInterface,
+          context,
+          isExperimental: isExperimental,
+        ),
+        ..._calculateSealedSubtypesDiff(
+          oldInterface,
+          newInterface,
+          context,
+          isExperimental: isExperimental,
+        ),
+        ..._calculateMixinConstraintsDiff(
+          oldInterface,
+          newInterface,
+          context,
+          isExperimental: isExperimental,
+        ),
+        ..._calculateExtendedTypeDiff(
+          oldInterface,
+          newInterface,
+          context,
+          isExperimental: isExperimental,
+          typeHierarchy: typeHierarchy,
         ),
         ..._calculateEntryPointsDiff(
           oldInterface.entryPoints,
@@ -290,8 +540,11 @@ class PackageApiDiffer {
         newInterface,
         'Sealed Flag changed. ${oldInterface.isSealed} -> ${newInterface.isSealed}',
         changes,
-        isCompatibleChange: !newInterface
-            .isSealed, //this is only non-breaking if the sealed flag is removed
+        // adding `sealed` prevents external subtypes. Removing it breaks
+        // exhaustive `switch`es over the subtypes, which are only possible if
+        // all subtypes are public.
+        isCompatibleChange:
+            !newInterface.isSealed && oldInterface.hasNonPublicSealedSubtypes,
         changeCode: ApiChangeCode.ci11,
         isExperimental: isExperimental,
       );
@@ -300,11 +553,220 @@ class PackageApiDiffer {
     });
   }
 
+  List<ApiChange> _calculateInterfaceKindAndModifiersDiff(
+    InterfaceDeclaration oldInterface,
+    InterfaceDeclaration newInterface,
+    Stack<Declaration> context, {
+    required bool isExperimental,
+  }) {
+    final changes = <ApiChange>[];
+    if (oldInterface.kind != newInterface.kind) {
+      changes.add(
+        ApiChange(
+          changeCode: ApiChangeCode.ci13,
+          affectedDeclaration: context.top(),
+          contextTrace: _contextTraceFromStack(context),
+          type: ApiChangeType.changeBreaking,
+          isExperimental: isExperimental,
+          changeDescription:
+              'Declaration changed from "${oldInterface.modifierDescription}" to "${newInterface.modifierDescription}"',
+        ),
+      );
+      return changes;
+    }
+    if (oldInterface.kind != InterfaceKind.classDeclaration &&
+        oldInterface.kind != InterfaceKind.mixinDeclaration) {
+      return changes;
+    }
+    // changes of `sealed` are handled separately (CI11)
+    if (!oldInterface.isSealed && !newInterface.isSealed) {
+      final modifiersChanged =
+          oldInterface.isBase != newInterface.isBase ||
+          oldInterface.isInterface != newInterface.isInterface ||
+          oldInterface.isFinal != newInterface.isFinal ||
+          oldInterface.isMixinClass != newInterface.isMixinClass;
+      if (modifiersChanged) {
+        // the change is only breaking if external code loses the ability to
+        // implement, extend or mix in the declaration
+        final losesCapability =
+            (oldInterface.canBeImplemented && !newInterface.canBeImplemented) ||
+            (oldInterface.canBeExtended && !newInterface.canBeExtended) ||
+            (oldInterface.canBeMixedIn && !newInterface.canBeMixedIn);
+        changes.add(
+          ApiChange(
+            changeCode: ApiChangeCode.ci13,
+            affectedDeclaration: context.top(),
+            contextTrace: _contextTraceFromStack(context),
+            type: losesCapability
+                ? ApiChangeType.changeBreaking
+                : ApiChangeType.changeCompatibleMinor,
+            isExperimental: isExperimental,
+            changeDescription:
+                'Class modifiers changed from "${oldInterface.modifierDescription}" to "${newInterface.modifierDescription}"',
+          ),
+        );
+      }
+    }
+    if (oldInterface.kind == InterfaceKind.classDeclaration &&
+        !oldInterface.isSealed &&
+        !newInterface.isSealed &&
+        oldInterface.isAbstract != newInterface.isAbstract) {
+      // making a class abstract breaks calls of its generative constructors.
+      // The model doesn't distinguish generative and factory constructors so
+      // any remaining public constructor is treated as generative.
+      final hasPublicConstructor = newInterface.executableDeclarations.any(
+        (e) => e.type == ExecutableType.constructor,
+      );
+      changes.add(
+        ApiChange(
+          changeCode: ApiChangeCode.ci14,
+          affectedDeclaration: context.top(),
+          contextTrace: _contextTraceFromStack(context),
+          type: !newInterface.isAbstract
+              ? ApiChangeType.changeCompatibleMinor
+              : hasPublicConstructor
+              ? ApiChangeType.changeBreaking
+              : ApiChangeType.changeCompatiblePatch,
+          isExperimental: isExperimental,
+          changeDescription: newInterface.isAbstract
+              ? 'Class became abstract${hasPublicConstructor ? ' (public constructors can no longer be used to create instances)' : ''}'
+              : 'Class is no longer abstract',
+        ),
+      );
+    }
+    return changes;
+  }
+
+  List<ApiChange> _calculateSealedSubtypesDiff(
+    InterfaceDeclaration oldInterface,
+    InterfaceDeclaration newInterface,
+    Stack<Declaration> context, {
+    required bool isExperimental,
+  }) {
+    if (!oldInterface.isSealed || !newInterface.isSealed) {
+      return const [];
+    }
+    // external code can only `switch` exhaustively over the subtypes of a
+    // sealed declaration if all of them are public
+    final canBeSwitchedExhaustively = !oldInterface.hasNonPublicSealedSubtypes;
+    ApiChange change(String description, {required bool isBreaking}) =>
+        ApiChange(
+          changeCode: ApiChangeCode.ci15,
+          affectedDeclaration: context.top(),
+          contextTrace: _contextTraceFromStack(context),
+          type: isBreaking
+              ? ApiChangeType.changeBreaking
+              : ApiChangeType.changeCompatibleMinor,
+          isExperimental: isExperimental,
+          changeDescription: description,
+        );
+    final changes = <ApiChange>[];
+    final oldSubtypes = oldInterface.sealedSubtypeNames;
+    final newSubtypes = newInterface.sealedSubtypeNames;
+    for (final added in newSubtypes.difference(oldSubtypes).sorted()) {
+      changes.add(
+        change(
+          'Subtype "$added" of sealed "${newInterface.name}" added${canBeSwitchedExhaustively ? ' (breaks exhaustive switches)' : ''}',
+          isBreaking: canBeSwitchedExhaustively,
+        ),
+      );
+    }
+    for (final removed in oldSubtypes.difference(newSubtypes).sorted()) {
+      changes.add(
+        change(
+          'Subtype "$removed" of sealed "${newInterface.name}" removed',
+          isBreaking: false,
+        ),
+      );
+    }
+    if (oldInterface.hasNonPublicSealedSubtypes !=
+        newInterface.hasNonPublicSealedSubtypes) {
+      changes.add(
+        change(
+          newInterface.hasNonPublicSealedSubtypes
+              ? 'Non-public subtype of sealed "${newInterface.name}" added (breaks exhaustive switches)'
+              : 'Sealed "${newInterface.name}" no longer has non-public subtypes',
+          isBreaking: newInterface.hasNonPublicSealedSubtypes,
+        ),
+      );
+    }
+    return changes;
+  }
+
+  List<ApiChange> _calculateMixinConstraintsDiff(
+    InterfaceDeclaration oldInterface,
+    InterfaceDeclaration newInterface,
+    Stack<Declaration> context, {
+    required bool isExperimental,
+  }) {
+    if (oldInterface.kind != InterfaceKind.mixinDeclaration ||
+        newInterface.kind != InterfaceKind.mixinDeclaration) {
+      return const [];
+    }
+    // removed constraints are reported as removed super types (CI05)
+    return [
+      for (final added
+          in newInterface.superclassConstraintNames
+              .difference(oldInterface.superclassConstraintNames)
+              .sorted())
+        ApiChange(
+          changeCode: ApiChangeCode.ci16,
+          affectedDeclaration: context.top(),
+          contextTrace: _contextTraceFromStack(context),
+          type: ApiChangeType.addBreaking,
+          isExperimental: isExperimental,
+          changeDescription: 'Superclass constraint "$added" added',
+        ),
+    ];
+  }
+
+  List<ApiChange> _calculateExtendedTypeDiff(
+    InterfaceDeclaration oldInterface,
+    InterfaceDeclaration newInterface,
+    Stack<Declaration> context, {
+    required bool isExperimental,
+    required TypeHierarchy typeHierarchy,
+  }) {
+    final oldExtendedType = oldInterface.extendedTypeName;
+    final newExtendedType = newInterface.extendedTypeName;
+    if (oldExtendedType == null ||
+        newExtendedType == null ||
+        oldExtendedType == newExtendedType) {
+      return const [];
+    }
+    // the extension still applies to all existing receivers if the new
+    // extended type is a supertype of the old one
+    final isWidened = typeHierarchy.isCompatibleReplacement(
+      oldTypeIdentifier: TypeIdentifier.fromNameAndLibraryPath(
+        typeName: oldExtendedType,
+        libraryPath: oldInterface.extendedTypeFullLibraryName,
+      ),
+      newTypeIdentifier: TypeIdentifier.fromNameAndLibraryPath(
+        typeName: newExtendedType,
+        libraryPath: newInterface.extendedTypeFullLibraryName,
+      ),
+      isTypePassedIn: true,
+    );
+    return [
+      ApiChange(
+        changeCode: ApiChangeCode.ci17,
+        affectedDeclaration: context.top(),
+        contextTrace: _contextTraceFromStack(context),
+        type: isWidened
+            ? ApiChangeType.changeCompatibleMinor
+            : ApiChangeType.changeBreaking,
+        isExperimental: isExperimental,
+        changeDescription:
+            'Extended type changed from "$oldExtendedType" to "$newExtendedType"',
+      ),
+    ];
+  }
+
   List<ApiChange> _calculateExecutablesDiff(
     List<ExecutableDeclaration> oldExecutables,
     List<ExecutableDeclaration> newExecutables,
     Stack<Declaration> context, {
-    bool? isInterfaceRequired,
+    _MemberRules memberRules = _MemberRules.callerOnly,
     required bool isExperimental,
     required TypeHierarchy typeHierarchy,
   }) {
@@ -324,7 +786,7 @@ class PackageApiDiffer {
           oldEx,
           newEx,
           context,
-          isInterfaceRequired: isInterfaceRequired,
+          memberRules: memberRules,
           isExperimental: newEx.isExperimental || isExperimental,
           typeHierarchy: typeHierarchy,
         ),
@@ -344,22 +806,30 @@ class PackageApiDiffer {
       );
     }
     for (final addedExecutable in executableListDiff.remainingNew) {
+      final isRequired =
+          memberRules.isAddingInstanceMembersBreaking &&
+          _isInstanceMember(addedExecutable);
       changes.add(
         ApiChange(
           changeCode: ApiChangeCode.ce11,
           affectedDeclaration: addedExecutable,
           contextTrace: _contextTraceFromStack(context),
-          type: (isInterfaceRequired ?? false) && !addedExecutable.isStatic
+          type: isRequired
               ? ApiChangeType.addBreaking
               : ApiChangeType.addCompatibleMinor,
           isExperimental: isExperimental,
           changeDescription:
-              '${_getExecutableTypeName(addedExecutable.type, context.isNotEmpty)} "${addedExecutable.name}" added${(isInterfaceRequired ?? false) ? ' (required)' : ''}',
+              '${_getExecutableTypeName(addedExecutable.type, context.isNotEmpty)} "${addedExecutable.name}" added${isRequired ? ' (required)' : ''}',
         ),
       );
     }
     return changes;
   }
+
+  /// whether [executable] is an instance member (an instance method, getter
+  /// or setter) that subtypes inherit and can override
+  static bool _isInstanceMember(ExecutableDeclaration executable) =>
+      !executable.isStatic && executable.type != ExecutableType.constructor;
 
   String _getExecutableTypeName(ExecutableType type, bool inInterfaceContext) {
     switch (type) {
@@ -374,20 +844,34 @@ class PackageApiDiffer {
     ExecutableDeclaration oldExecutable,
     ExecutableDeclaration newExecutable,
     Stack<Declaration> context, {
-    bool? isInterfaceRequired,
+    _MemberRules memberRules = _MemberRules.callerOnly,
     required bool isExperimental,
     required TypeHierarchy typeHierarchy,
   }) {
     return _executeInContext(context, newExecutable, (context) {
+      // the signature of a member that can be overridden externally can't
+      // change in any direction: callers need it to accept at least as much
+      // and to return at most as much, overrides need the opposite
+      final isOverridable =
+          memberRules.canInstanceMembersBeOverridden &&
+          _isInstanceMember(oldExecutable) &&
+          _isInstanceMember(newExecutable);
+      // type parameters introduced to a non generic function get inferred by
+      // existing callers. Their bound is what callers have to pass.
+      final introducedTypeParameters = <String, TypeIdentifier>{
+        if (oldExecutable.typeParameterNames.isEmpty)
+          for (final (index, name) in newExecutable.typeParameterNames.indexed)
+            name:
+                newExecutable.typeParameterBounds.elementAtOrNull(index) ??
+                _topType,
+      };
       final changes = [
         ..._calculateParametersDiff(
           oldExecutable.parameters,
           newExecutable.parameters,
           context,
-          isInterfaceRequired:
-              (isInterfaceRequired ?? false) &&
-              !newExecutable.isStatic &&
-              newExecutable.type != ExecutableType.constructor,
+          isOverridable: isOverridable,
+          introducedTypeParameters: introducedTypeParameters,
           isExperimental: isExperimental,
           typeHierarchy: typeHierarchy,
         ),
@@ -395,7 +879,12 @@ class PackageApiDiffer {
           oldExecutable.typeParameterNames,
           newExecutable.typeParameterNames,
           context,
+          oldTypeParameterBounds: oldExecutable.typeParameterBounds,
+          newTypeParameterBounds: newExecutable.typeParameterBounds,
+          isOverridable: isOverridable,
+          isExecutable: true,
           isExperimental: isExperimental,
+          typeHierarchy: typeHierarchy,
         ),
       ];
       _comparePropertiesAndAddChange(
@@ -423,27 +912,55 @@ class PackageApiDiffer {
             false, //we don't pass the experimental flag here because this would cause in a non-breaking change when the flag is added
       );
 
-      _comparePropertiesAndAddChange(
-        oldExecutable.returnTypeName,
-        newExecutable.returnTypeName,
-        context,
-        newExecutable,
-        'Return type changed. ${oldExecutable.returnTypeName} -> ${newExecutable.returnTypeName}',
-        changes,
-        isCompatibleChange: typeHierarchy.isCompatibleReplacement(
-          oldTypeIdentifier: TypeIdentifier.fromNameAndLibraryPath(
-            typeName: oldExecutable.returnTypeName,
-            libraryPath: oldExecutable.returnTypeFullLibraryName,
-          ),
-          newTypeIdentifier: TypeIdentifier.fromNameAndLibraryPath(
-            typeName: newExecutable.returnTypeName,
-            libraryPath: newExecutable.returnTypeFullLibraryName,
-          ),
-          isTypePassedIn: false,
-        ),
-        changeCode: ApiChangeCode.ce09,
-        isExperimental: isExperimental,
-      );
+      // the return type of a constructor is its class, which is compared
+      // separately
+      if (oldExecutable.type != ExecutableType.constructor ||
+          newExecutable.type != ExecutableType.constructor) {
+        _comparePropertiesAndAddChange(
+          oldExecutable.returnTypeName,
+          newExecutable.returnTypeName,
+          context,
+          newExecutable,
+          'Return type changed. ${oldExecutable.returnTypeName} -> ${newExecutable.returnTypeName}',
+          changes,
+          isCompatibleChange:
+              !isOverridable &&
+              typeHierarchy.isCompatibleReplacement(
+                oldTypeIdentifier: TypeIdentifier.fromNameAndLibraryPath(
+                  typeName: oldExecutable.returnTypeName,
+                  libraryPath: oldExecutable.returnTypeFullLibraryName,
+                ),
+                newTypeIdentifier: _resolveIntroducedTypeParameter(
+                  TypeIdentifier.fromNameAndLibraryPath(
+                    typeName: newExecutable.returnTypeName,
+                    libraryPath: newExecutable.returnTypeFullLibraryName,
+                  ),
+                  introducedTypeParameters,
+                ),
+                isTypePassedIn: false,
+              ),
+          changeCode: ApiChangeCode.ce09,
+          isExperimental: isExperimental,
+        );
+      }
+      if (oldExecutable.type == ExecutableType.constructor &&
+          newExecutable.type == ExecutableType.constructor) {
+        // `const` constructors can be used in constant expressions
+        _comparePropertiesAndAddChange(
+          oldExecutable.isConst,
+          newExecutable.isConst,
+          context,
+          newExecutable,
+          newExecutable.isConst
+              ? 'Constructor became const'
+              : 'Const modifier of constructor removed',
+          changes,
+          isCompatibleChange:
+              newExecutable.isConst || !memberRules.canConstructorsBeCalled,
+          changeCode: ApiChangeCode.ce18,
+          isExperimental: isExperimental,
+        );
+      }
       _comparePropertiesAndAddChange(
         oldExecutable.isStatic,
         newExecutable.isStatic,
@@ -567,7 +1084,8 @@ class PackageApiDiffer {
     List<ExecutableParameterDeclaration> oldParameters,
     List<ExecutableParameterDeclaration> newParameters,
     Stack<Declaration> context, {
-    bool? isInterfaceRequired,
+    required bool isOverridable,
+    required Map<String, TypeIdentifier> introducedTypeParameters,
     required bool isExperimental,
     required TypeHierarchy typeHierarchy,
   }) {
@@ -591,6 +1109,8 @@ class PackageApiDiffer {
           matchingOldParam,
           matchingNewParam,
           context,
+          isOverridable: isOverridable,
+          introducedTypeParameters: introducedTypeParameters,
           isExperimental: matchingNewParam.isExperimental || isExperimental,
           typeHierarchy: typeHierarchy,
         ),
@@ -613,17 +1133,19 @@ class PackageApiDiffer {
       );
     }
     for (final addedParameter in newParametersCopy) {
+      // existing overrides don't accept the new parameter
+      final breaksOverrides = isOverridable && !addedParameter.isRequired;
       changes.add(
         ApiChange(
           changeCode: ApiChangeCode.ce02,
           affectedDeclaration: context.top(),
           contextTrace: _contextTraceFromStack(context),
-          type: (isInterfaceRequired ?? false) || addedParameter.isRequired
+          type: breaksOverrides || addedParameter.isRequired
               ? ApiChangeType.addBreaking
               : ApiChangeType.addCompatibleMinor,
           isExperimental: isExperimental,
           changeDescription:
-              'Parameter "${addedParameter.name}" added${(isInterfaceRequired ?? false) ? ' (required)' : ''}',
+              'Parameter "${addedParameter.name}" added${breaksOverrides ? ' (breaks overrides)' : ''}',
         ),
       );
     }
@@ -648,6 +1170,8 @@ class PackageApiDiffer {
     ExecutableParameterDeclaration oldParam,
     ExecutableParameterDeclaration newParam,
     Stack<Declaration> context, {
+    required bool isOverridable,
+    required Map<String, TypeIdentifier> introducedTypeParameters,
     required bool isExperimental,
     required TypeHierarchy typeHierarchy,
   }) {
@@ -705,8 +1229,9 @@ class PackageApiDiffer {
       newParam,
       'Requiredness of parameter "${oldParam.name}" changed. ${oldParam.isRequired ? 'required' : 'not required'} -> ${newParam.isRequired ? 'required' : 'not required'}',
       changes,
-      isCompatibleChange: oldParam
-          .isRequired, // if we change from required to not required then this change is compatible
+      // if we change from required to not required then this change is
+      // compatible for callers, but breaks overrides
+      isCompatibleChange: oldParam.isRequired && !isOverridable,
       changeCode: ApiChangeCode.ce05,
       isExperimental: isExperimental,
     );
@@ -724,6 +1249,8 @@ class PackageApiDiffer {
       'Type of parameter "${oldParam.name}" changed. ${oldParam.typeName} -> ${newParam.typeName}',
       changes,
       changeCode: ApiChangeCode.ce08,
+      isOverridable: isOverridable,
+      introducedTypeParameters: introducedTypeParameters,
       isExperimental: isExperimental,
       typeHierarchy: typeHierarchy,
     );
@@ -793,9 +1320,21 @@ class PackageApiDiffer {
     List<String> oldTypeParameterNames,
     List<String> newTypeParameterNames,
     Stack<Declaration> context, {
-    bool? isInterfaceRequired,
+    List<TypeIdentifier?> oldTypeParameterBounds = const [],
+    List<TypeIdentifier?> newTypeParameterBounds = const [],
+    bool isOverridable = false,
+    bool isExecutable = false,
     required bool isExperimental,
+    required TypeHierarchy typeHierarchy,
   }) {
+    // existing call sites of a non generic function can't pass type
+    // arguments, so they get inferred for type parameters added to a function
+    // that can't be overridden
+    final isGenericFunctionIntroduced =
+        isExecutable &&
+        !isOverridable &&
+        oldTypeParameterNames.isEmpty &&
+        newTypeParameterNames.isNotEmpty;
     if (options.ignoreTypeParameterNameChanges) {
       // we only care for the number of type parameters
       if (oldTypeParameterNames.length != newTypeParameterNames.length) {
@@ -804,14 +1343,14 @@ class PackageApiDiffer {
             changeCode: ApiChangeCode.ci06,
             contextTrace: _contextTraceFromStack(context),
             affectedDeclaration: context.top(),
-            type:
-                (isInterfaceRequired ?? false) ||
-                    oldTypeParameterNames.length < newTypeParameterNames.length
+            type: isGenericFunctionIntroduced
+                ? ApiChangeType.addCompatibleMinor
+                : oldTypeParameterNames.length < newTypeParameterNames.length
                 ? ApiChangeType.addBreaking
                 : ApiChangeType.remove,
             isExperimental: isExperimental,
             changeDescription:
-                'Number of type parameters changed. Before: "${oldTypeParameterNames.join(', ')}" After: "${newTypeParameterNames.join(', ')}"${(isInterfaceRequired ?? false) ? ' (required)' : ''}',
+                'Number of type parameters changed. Before: "${oldTypeParameterNames.join(', ')}" After: "${newTypeParameterNames.join(', ')}"',
           ),
         ];
       }
@@ -841,15 +1380,65 @@ class PackageApiDiffer {
             changeCode: ApiChangeCode.ci07,
             affectedDeclaration: context.top(),
             contextTrace: _contextTraceFromStack(context),
-            type: ApiChangeType.addBreaking,
+            type: isGenericFunctionIntroduced
+                ? ApiChangeType.addCompatibleMinor
+                : ApiChangeType.addBreaking,
             isExperimental: isExperimental,
             changeDescription: 'Type Parameter "$addedTypeParameter" added',
           ),
         );
       }
-      return changes;
+      if (changes.isNotEmpty) {
+        return changes;
+      }
     }
-    return const [];
+    if (oldTypeParameterNames.length != newTypeParameterNames.length ||
+        oldTypeParameterBounds.length != oldTypeParameterNames.length ||
+        newTypeParameterBounds.length != newTypeParameterNames.length) {
+      // bounds are only comparable if both sides know them
+      return const [];
+    }
+    final changes = <ApiChange>[];
+    for (var i = 0; i < oldTypeParameterNames.length; i++) {
+      final oldBound = _normalizeBound(oldTypeParameterBounds[i]);
+      final newBound = _normalizeBound(newTypeParameterBounds[i]);
+      if (oldBound?.packageAndTypeName == newBound?.packageAndTypeName) {
+        continue;
+      }
+      // a looser bound accepts all type arguments that were valid before
+      final isLoosened =
+          newBound == null ||
+          (oldBound != null &&
+              typeHierarchy.isCompatibleReplacement(
+                oldTypeIdentifier: oldBound,
+                newTypeIdentifier: newBound,
+                isTypePassedIn: true,
+              ));
+      // overrides have to declare the same bounds as the overridden method
+      final isBreaking = !isLoosened || isOverridable;
+      changes.add(
+        ApiChange(
+          changeCode: ApiChangeCode.ci18,
+          affectedDeclaration: context.top(),
+          contextTrace: _contextTraceFromStack(context),
+          type: isBreaking
+              ? ApiChangeType.changeBreaking
+              : ApiChangeType.changeCompatibleMinor,
+          isExperimental: isExperimental,
+          changeDescription:
+              'Bound of type parameter "${newTypeParameterNames[i]}" changed. ${oldBound?.typeName ?? '<none>'} -> ${newBound?.typeName ?? '<none>'}',
+        ),
+      );
+    }
+    return changes;
+  }
+
+  /// treats bounds that accept every type like no bound
+  static TypeIdentifier? _normalizeBound(TypeIdentifier? bound) {
+    if (bound == null || bound.isDynamic || bound.typeName == 'Object?') {
+      return null;
+    }
+    return bound;
   }
 
   List<ApiChange> _calculateSuperTypesDiff(
@@ -951,7 +1540,7 @@ class PackageApiDiffer {
     List<FieldDeclaration> oldFieldDeclarations,
     List<FieldDeclaration> newFieldDeclarations,
     Stack<Declaration> context, {
-    bool? isInterfaceRequired,
+    _MemberRules memberRules = _MemberRules.callerOnly,
     required isExperimental,
     required TypeHierarchy typeHierarchy,
   }) {
@@ -972,6 +1561,7 @@ class PackageApiDiffer {
           oldField,
           newField,
           context,
+          memberRules: memberRules,
           isExperimental: newField.isExperimental || isExperimental,
           typeHierarchy: typeHierarchy,
         ),
@@ -990,20 +1580,25 @@ class PackageApiDiffer {
       );
     }
     for (final addedField in fieldsDiff.remainingNew) {
+      // const fields are always static (instance const fields don't compile)
+      final isRequired =
+          memberRules.isAddingInstanceMembersBreaking &&
+          !addedField.isStatic &&
+          !addedField.isConst;
+      // a new enum value breaks exhaustive `switch`es over the enum
+      final isEnumValue = addedField.isEnumValue;
       changes.add(
         ApiChange(
           changeCode: ApiChangeCode.cf02,
           affectedDeclaration: addedField,
           contextTrace: _contextTraceFromStack(context),
-          type:
-              (isInterfaceRequired ?? false) &&
-                  !addedField.isStatic &&
-                  !addedField.isConst
+          type: isRequired || isEnumValue
               ? ApiChangeType.addBreaking
               : ApiChangeType.addCompatibleMinor,
           isExperimental: isExperimental,
-          changeDescription:
-              'Field "${addedField.name}" added${(isInterfaceRequired ?? false) ? ' (required)' : ''}',
+          changeDescription: isEnumValue
+              ? 'Enum value "${addedField.name}" added (breaks exhaustive switches)'
+              : 'Field "${addedField.name}" added${isRequired ? ' (required)' : ''}',
         ),
       );
     }
@@ -1014,10 +1609,16 @@ class PackageApiDiffer {
     FieldDeclaration oldField,
     FieldDeclaration newField,
     Stack<Declaration> context, {
+    _MemberRules memberRules = _MemberRules.callerOnly,
     required bool isExperimental,
     required TypeHierarchy typeHierarchy,
   }) {
     return _executeInContext(context, newField, (context) {
+      final isInstanceMember = !oldField.isStatic && !newField.isStatic;
+      final isOverridable =
+          memberRules.canInstanceMembersBeOverridden && isInstanceMember;
+      final isAddingAccessorBreaking =
+          memberRules.isAddingInstanceMembersBreaking && isInstanceMember;
       final changes = <ApiChange>[];
       _comparePropertiesAndAddChange(
         oldField.isDeprecated,
@@ -1060,18 +1661,23 @@ class PackageApiDiffer {
         changes,
         changeCode: ApiChangeCode.cf04,
         isExperimental: isExperimental,
-        // field type change is compatible if the type change is compatible if passed in and out
+        // the getter returns the type, the setter takes it. Only the existing
+        // accessors have to stay compatible. Accessors that can be
+        // overridden can't change their type at all.
         isCompatibleChange:
-            typeHierarchy.isCompatibleReplacement(
-              oldTypeIdentifier: oldTypeIdentifier,
-              newTypeIdentifier: newTypeIdentifier,
-              isTypePassedIn: true,
-            ) &&
-            typeHierarchy.isCompatibleReplacement(
-              oldTypeIdentifier: oldTypeIdentifier,
-              newTypeIdentifier: newTypeIdentifier,
-              isTypePassedIn: false,
-            ),
+            !isOverridable &&
+            (!(oldField.isReadable && newField.isReadable) ||
+                typeHierarchy.isCompatibleReplacement(
+                  oldTypeIdentifier: oldTypeIdentifier,
+                  newTypeIdentifier: newTypeIdentifier,
+                  isTypePassedIn: false,
+                )) &&
+            (!(oldField.isWriteable && newField.isWriteable) ||
+                typeHierarchy.isCompatibleReplacement(
+                  oldTypeIdentifier: oldTypeIdentifier,
+                  newTypeIdentifier: newTypeIdentifier,
+                  isTypePassedIn: true,
+                )),
       );
       _comparePropertiesAndAddChange(
         oldField.isStatic,
@@ -1100,8 +1706,9 @@ class PackageApiDiffer {
         changes,
         changeCode: ApiChangeCode.cf07,
         isExperimental: isExperimental,
-        // the change is compatible if the field gained readability
-        isCompatibleChange: newField.isReadable,
+        // the change is compatible if the field gained readability and
+        // external subtypes don't have to implement the new getter
+        isCompatibleChange: newField.isReadable && !isAddingAccessorBreaking,
       );
       _comparePropertiesAndAddChange(
         oldField.isWriteable,
@@ -1112,8 +1719,9 @@ class PackageApiDiffer {
         changes,
         changeCode: ApiChangeCode.cf08,
         isExperimental: isExperimental,
-        // the change is compatible if the field gained writability
-        isCompatibleChange: newField.isWriteable,
+        // the change is compatible if the field gained writability and
+        // external subtypes don't have to implement the new setter
+        isCompatibleChange: newField.isWriteable && !isAddingAccessorBreaking,
       );
       if (oldField.isConst != newField.isConst) {
         // const fields can be used in const contexts (const expressions,
@@ -1147,6 +1755,170 @@ class PackageApiDiffer {
         );
       }
 
+      return changes;
+    });
+  }
+
+  List<ApiChange> _calculateTypeAliasesDiff(
+    List<TypeAliasDeclaration> oldTypeAliases,
+    List<TypeAliasDeclaration> newTypeAliases,
+    Stack<Declaration> context, {
+    required TypeHierarchy typeHierarchy,
+    required _TypeAliasInterfaceSwaps swaps,
+  }) {
+    final changes = <ApiChange>[];
+    final typeAliasesReplacingInterfaces = {
+      for (final MapEntry(key: oldInterface, :value)
+          in swaps.interfacesReplacedByTypeAliases.entries)
+        value.typeAlias: (oldInterface, value.aliasedInterface),
+    };
+    final typeAliasListDiff = _diffIterables<TypeAliasDeclaration>(
+      oldTypeAliases.where(
+        (t) => !swaps.typeAliasesReplacedByInterfaces.containsKey(t),
+      ),
+      newTypeAliases.where(
+        (t) => !typeAliasesReplacingInterfaces.containsKey(t),
+      ),
+      (oldTypeAlias, newTypeAlias) =>
+          oldTypeAlias.name == newTypeAlias.name &&
+          oldTypeAlias.relativePath == newTypeAlias.relativePath,
+    );
+    for (final MapEntry(key: oldTypeAlias, value: newTypeAlias)
+        in typeAliasListDiff.matches.entries) {
+      changes.addAll(
+        _calculateTypeAliasDiff(
+          oldTypeAlias,
+          newTypeAlias,
+          context,
+          isExperimental: newTypeAlias.isExperimental,
+          typeHierarchy: typeHierarchy,
+        ),
+      );
+    }
+    for (final removedTypeAlias in typeAliasListDiff.remainingOld) {
+      changes.add(
+        ApiChange(
+          changeCode: ApiChangeCode.ct01,
+          affectedDeclaration: removedTypeAlias,
+          contextTrace: _contextTraceFromStack(context),
+          type: ApiChangeType.remove,
+          isExperimental: removedTypeAlias.isExperimental,
+          changeDescription: 'Type alias "${removedTypeAlias.name}" removed',
+        ),
+      );
+    }
+    for (final addedTypeAlias in typeAliasListDiff.remainingNew) {
+      changes.add(
+        ApiChange(
+          changeCode: ApiChangeCode.ct02,
+          affectedDeclaration: addedTypeAlias,
+          contextTrace: _contextTraceFromStack(context),
+          type: ApiChangeType.addCompatibleMinor,
+          isExperimental: false,
+          changeDescription: 'Type alias "${addedTypeAlias.name}" added',
+        ),
+      );
+    }
+    // `class X` -> `typedef X = Y`: compatible if X now refers to an
+    // interface (the interfaces get compared separately)
+    for (final MapEntry(key: typeAlias, value: (oldInterface, aliased))
+        in typeAliasesReplacingInterfaces.entries) {
+      changes.add(
+        ApiChange(
+          changeCode: ApiChangeCode.ct04,
+          affectedDeclaration: typeAlias,
+          contextTrace: _contextTraceFromStack(context),
+          type: aliased != null
+              ? ApiChangeType.changeCompatibleMinor
+              : ApiChangeType.changeBreaking,
+          isExperimental: oldInterface.isExperimental,
+          changeDescription:
+              'Interface "${oldInterface.name}" replaced by type alias "${typeAlias.name} = ${typeAlias.aliasedTypeName}"',
+        ),
+      );
+    }
+    // `typedef X = _Y` -> `class X`: compatible if the aliased type couldn't
+    // be referred to by other means
+    for (final MapEntry(key: typeAlias, :value)
+        in swaps.typeAliasesReplacedByInterfaces.entries) {
+      changes.add(
+        ApiChange(
+          changeCode: ApiChangeCode.ct04,
+          affectedDeclaration: value.interface,
+          contextTrace: _contextTraceFromStack(context),
+          type: value.isCompatible
+              ? ApiChangeType.changeCompatibleMinor
+              : ApiChangeType.changeBreaking,
+          isExperimental: typeAlias.isExperimental,
+          changeDescription:
+              'Type alias "${typeAlias.name} = ${typeAlias.aliasedTypeName}" replaced by interface "${value.interface.name}"',
+        ),
+      );
+    }
+    return changes;
+  }
+
+  List<ApiChange> _calculateTypeAliasDiff(
+    TypeAliasDeclaration oldTypeAlias,
+    TypeAliasDeclaration newTypeAlias,
+    Stack<Declaration> context, {
+    required bool isExperimental,
+    required TypeHierarchy typeHierarchy,
+  }) {
+    return _executeInContext(context, newTypeAlias, (context) {
+      final changes = <ApiChange>[
+        ..._calculateTypeParametersDiff(
+          oldTypeAlias.typeParameterNames,
+          newTypeAlias.typeParameterNames,
+          context,
+          oldTypeParameterBounds: oldTypeAlias.typeParameterBounds,
+          newTypeParameterBounds: newTypeAlias.typeParameterBounds,
+          isExperimental: isExperimental,
+          typeHierarchy: typeHierarchy,
+        ),
+        ..._calculateEntryPointsDiff(
+          oldTypeAlias.entryPoints,
+          newTypeAlias.entryPoints,
+          context,
+          isExperimental: isExperimental,
+        ),
+      ];
+      // the aliased type can't be checked for a compatible API and
+      // compatible subtype relationships, so every change is treated as
+      // breaking
+      _comparePropertiesAndAddChange(
+        oldTypeAlias.aliasedTypeName,
+        newTypeAlias.aliasedTypeName,
+        context,
+        newTypeAlias,
+        'Aliased type changed. ${oldTypeAlias.aliasedTypeName} -> ${newTypeAlias.aliasedTypeName}',
+        changes,
+        changeCode: ApiChangeCode.ct03,
+        isExperimental: isExperimental,
+      );
+      _comparePropertiesAndAddChange(
+        oldTypeAlias.isDeprecated,
+        newTypeAlias.isDeprecated,
+        context,
+        newTypeAlias,
+        'Deprecated Flag changed. ${oldTypeAlias.isDeprecated} -> ${newTypeAlias.isDeprecated}',
+        changes,
+        isCompatibleChange: true,
+        changeCode: ApiChangeCode.ct05,
+        isExperimental: isExperimental,
+      );
+      _comparePropertiesAndAddChange(
+        oldTypeAlias.isExperimental,
+        newTypeAlias.isExperimental,
+        context,
+        newTypeAlias,
+        'Experimental Flag changed. ${oldTypeAlias.isExperimental} -> ${newTypeAlias.isExperimental}',
+        changes,
+        //this is only non-breaking if the experimental flag is removed
+        isCompatibleChange: !newTypeAlias.isExperimental,
+        changeCode: ApiChangeCode.ct06,
+        isExperimental: false,
+      );
       return changes;
     });
   }
@@ -1355,20 +2127,86 @@ class PackageApiDiffer {
     if (doCheckSdkVersion) {
       // lowering the version is no problem => check if new version is higher
       if (oldApi.minSdkVersion < newApi.minSdkVersion) {
+        // raising the lower bound is a new feature (minor). Crossing a major
+        // version changes the default language version of the package, which
+        // can change the semantics of its API. For Dart 3 this means that
+        // classes can no longer be used as mixins (unless declared as
+        // `mixin class`).
+        final crossesMajorVersion =
+            oldApi.minSdkVersion.major < newApi.minSdkVersion.major;
+        final lostMixins = crossesMajorVersion
+            ? _findClassesNoLongerUsableAsMixins(oldApi, newApi)
+            : const <String>[];
+        final isBreaking =
+            lostMixins.isNotEmpty ||
+            (crossesMajorVersion && newApi.minSdkVersion.major > 3);
         result.add(
           ApiChange(
             changeCode: ApiChangeCode.csdk02,
             affectedDeclaration: null,
             contextTrace: [],
-            type: ApiChangeType.changeBreaking,
+            type: isBreaking
+                ? ApiChangeType.changeBreaking
+                : ApiChangeType.changeCompatibleMinor,
             isExperimental: isExperimental,
             changeDescription:
-                'Minimum SDK version changed from ${oldApi.minSdkVersion} to ${newApi.minSdkVersion}',
+                'Minimum SDK version changed from ${oldApi.minSdkVersion} to ${newApi.minSdkVersion}'
+                '${crossesMajorVersion ? ' (new major language version)' : ''}'
+                '${lostMixins.isNotEmpty ? '. Classes that can no longer be used as mixins: ${lostMixins.join(', ')}' : ''}',
           ),
         );
       }
     }
     return result;
+  }
+
+  /// Before Dart 3 every class without declared constructors (that extends
+  /// `Object`) can be used as a mixin. Returns the names of classes of the old
+  /// API that might have been used as mixins but can't be mixed in in the new
+  /// API (when switching from a pre Dart 3 language version to Dart 3).
+  ///
+  /// The model doesn't contain declared constructors and super classes, so
+  /// classes whose only public constructor looks like the implicit default
+  /// constructor are considered usable as mixins.
+  List<String> _findClassesNoLongerUsableAsMixins(
+    PackageApi oldApi,
+    PackageApi newApi,
+  ) {
+    if (oldApi.minSdkVersion.major >= 3 || newApi.minSdkVersion.major < 3) {
+      return const [];
+    }
+    bool mightBeMixin(InterfaceDeclaration interface) {
+      if (interface.kind != InterfaceKind.classDeclaration ||
+          interface.name.startsWith('_')) {
+        return false;
+      }
+      final constructors = interface.executableDeclarations.where(
+        (executable) => executable.type == ExecutableType.constructor,
+      );
+      return constructors.every(
+        (constructor) =>
+            (constructor.name == 'new' ||
+                constructor.name.isEmpty ||
+                constructor.name == interface.name) &&
+            constructor.parameters.isEmpty &&
+            !constructor.isConst,
+      );
+    }
+
+    final result = <String>{};
+    for (final oldInterface in oldApi.interfaceDeclarations.where(
+      mightBeMixin,
+    )) {
+      final newInterfaces = newApi.interfaceDeclarations.where(
+        (newInterface) => newInterface.name == oldInterface.name,
+      );
+      // removed classes are reported on their own
+      if (newInterfaces.isNotEmpty &&
+          newInterfaces.every((newInterface) => !newInterface.canBeMixedIn)) {
+        result.add(oldInterface.name);
+      }
+    }
+    return result.toList()..sort();
   }
 
   List<ApiChange> _calculatePackageDependenciesDiff(
@@ -1392,14 +2230,17 @@ class PackageApiDiffer {
       final oldDependency = oldDependenciesMap[dependencyName];
       final newDependency = newDependenciesMap[dependencyName];
 
-      // dependency is new => breaking change (if not overwritten via options)
+      // a new dependency that is part of the public API adds features,
+      // other dependencies are internal changes
       if (oldDependency == null) {
         result.add(
           ApiChange(
             changeCode: ApiChangeCode.cd01,
             affectedDeclaration: null,
             contextTrace: [],
-            type: ApiChangeType.addCompatibleMinor,
+            type: newDependency!.isReferencedInPublicApi
+                ? ApiChangeType.addCompatibleMinor
+                : ApiChangeType.addCompatiblePatch,
             isExperimental: isExperimental,
             changeDescription: 'Package dependency added: "$dependencyName"',
           ),
@@ -1440,18 +2281,25 @@ class PackageApiDiffer {
           newDependency.packageVersion!,
         );
 
+        // a new major version of a dependency whose types are part of the
+        // public API changes the public API. Updating dependencies that are
+        // only used internally is a patch.
         final isNonBreakingVersionChange = oldVersion.allowsAny(newVersion);
+        final isPartOfPublicApi =
+            oldDependency.isReferencedInPublicApi ||
+            newDependency.isReferencedInPublicApi;
+        final isBreaking = !isNonBreakingVersionChange && isPartOfPublicApi;
         result.add(
           ApiChange(
             changeCode: ApiChangeCode.cd03,
             affectedDeclaration: null,
             contextTrace: [],
-            type: !isNonBreakingVersionChange
-                ? ApiChangeType.changeCompatibleMinor
+            type: isBreaking
+                ? ApiChangeType.changeBreaking
                 : ApiChangeType.changeCompatiblePatch,
             isExperimental: isExperimental,
             changeDescription:
-                'Package dependency "$dependencyName" version changed from "${oldDependency.packageVersion}" to "${newDependency.packageVersion}"',
+                'Package dependency "$dependencyName" version changed from "${oldDependency.packageVersion}" to "${newDependency.packageVersion}"${isBreaking ? ' (dependency is part of the public API)' : ''}',
           ),
         );
       }
@@ -1492,16 +2340,34 @@ class PackageApiDiffer {
     String changeDescription,
     List<ApiChange> changes, {
     required ApiChangeCode changeCode,
+    required bool isOverridable,
+    required Map<String, TypeIdentifier> introducedTypeParameters,
     required bool isExperimental,
     required TypeHierarchy typeHierarchy,
   }) {
     if (oldTypeidentifier.packageAndTypeName !=
         newTypeIdentifier.packageAndTypeName) {
-      final isBreaking = !typeHierarchy.isCompatibleReplacement(
+      final resolvedNewTypeIdentifier = _resolveIntroducedTypeParameter(
+        newTypeIdentifier,
+        introducedTypeParameters,
+      );
+      final isCompatibleForCallers = typeHierarchy.isCompatibleReplacement(
         oldTypeIdentifier: oldTypeidentifier,
-        newTypeIdentifier: newTypeIdentifier,
+        newTypeIdentifier: resolvedNewTypeIdentifier,
         isTypePassedIn: true,
       );
+      // overrides have to accept the same types, so only equivalent types
+      // (like `dynamic` and `Object?`) are compatible for them
+      final isEquivalent =
+          isCompatibleForCallers &&
+          typeHierarchy.isCompatibleReplacement(
+            oldTypeIdentifier: resolvedNewTypeIdentifier,
+            newTypeIdentifier: oldTypeidentifier,
+            isTypePassedIn: true,
+          );
+      final isBreaking = isOverridable
+          ? !isEquivalent
+          : !isCompatibleForCallers;
       changes.add(
         ApiChange(
           changeCode: changeCode,
@@ -1515,6 +2381,26 @@ class PackageApiDiffer {
         ),
       );
     }
+  }
+
+  /// the bound of type parameters without an explicit bound
+  static const _topType = TypeIdentifier(
+    typeName: 'Object?',
+    packageName: 'dart',
+    packageRelativeLibraryPath: '',
+  );
+
+  /// replaces a type parameter that got introduced to a previously non
+  /// generic function by its bound
+  static TypeIdentifier _resolveIntroducedTypeParameter(
+    TypeIdentifier type,
+    Map<String, TypeIdentifier> introducedTypeParameters,
+  ) {
+    final bound = introducedTypeParameters[type.nonNullableTypeName];
+    if (bound == null) {
+      return type;
+    }
+    return type.isNullable ? bound.asNullable() : bound;
   }
 
   /// `api_summary` reports no default value both for parameters without a
@@ -1591,6 +2477,60 @@ class PackageApiDiffer {
     }
     return _ListDiffResult(remainingOld, remainingNew, matches);
   }
+}
+
+/// describes how external code can use the instance members of an interface
+class _MemberRules {
+  /// whether adding an instance member breaks external subtypes (because
+  /// they have to implement it)
+  final bool isAddingInstanceMembersBreaking;
+
+  /// whether external subtypes can override the instance members
+  final bool canInstanceMembersBeOverridden;
+
+  /// whether external code can call the constructors (`false` for private
+  /// declarations that are not referred to by a public type alias)
+  final bool canConstructorsBeCalled;
+
+  const _MemberRules({
+    required this.isAddingInstanceMembersBreaking,
+    required this.canInstanceMembersBeOverridden,
+    required this.canConstructorsBeCalled,
+  });
+
+  /// rules for members that are only called by external code
+  static const callerOnly = _MemberRules(
+    isAddingInstanceMembersBreaking: false,
+    canInstanceMembersBeOverridden: false,
+    canConstructorsBeCalled: true,
+  );
+}
+
+/// interfaces that got replaced by type aliases (and vice versa)
+class _TypeAliasInterfaceSwaps {
+  /// old interfaces whose name is a type alias in the new API.
+  /// [aliasedInterface] is the interface the type alias refers to (if known).
+  final interfacesReplacedByTypeAliases =
+      Map<
+        InterfaceDeclaration,
+        ({
+          TypeAliasDeclaration typeAlias,
+          InterfaceDeclaration? aliasedInterface,
+        })
+      >.identity();
+
+  /// old type aliases whose name is an interface in the new API.
+  /// [aliasedInterface] is the old interface the type alias referred to (if
+  /// known and compatible).
+  final typeAliasesReplacedByInterfaces =
+      Map<
+        TypeAliasDeclaration,
+        ({
+          InterfaceDeclaration interface,
+          InterfaceDeclaration? aliasedInterface,
+          bool isCompatible,
+        })
+      >.identity();
 }
 
 class _ListDiffResult<T> {

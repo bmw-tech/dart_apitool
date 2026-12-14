@@ -38,11 +38,41 @@ void main() {
         );
       });
 
-      test('is non-breaking change', () {
-        final isBreakingChange = diffResult.apiChanges.any(
+      // 5.1.0 adds members to classes that can be implemented, adds
+      // optional parameters to methods that can be overridden and removes
+      // `const` from the `PlatformChecker` constructor, which are breaking
+      // changes according to the Dart SemVer guide.
+      test('is breaking change', () {
+        final breakingChanges = diffResult.apiChanges.where(
           (element) => element.isBreaking,
         );
-        expect(isBreakingChange, isFalse);
+        expect(
+          breakingChanges.map((c) => c.changeCode).toSet(),
+          containsAll([
+            ApiChangeCode.ce02,
+            ApiChangeCode.cf02,
+            ApiChangeCode.ce18,
+          ]),
+        );
+      });
+
+      test('is non-breaking change if requiredness is ignored', () async {
+        final relaxedDiffResult =
+            PackageApiDiffer(
+              options: const PackageApiDifferOptions(
+                doIgnoreRequiredness: true,
+              ),
+            ).diff(
+              oldApi: await retriever_5_0_0.retrieve(),
+              newApi: await retriever_5_1_0.retrieve(),
+            );
+        expect(
+          relaxedDiffResult.apiChanges
+              .where((element) => element.isBreaking)
+              .map((c) => c.changeCode),
+          // removing `const` from a constructor breaks callers
+          everyElement(ApiChangeCode.ce18),
+        );
       });
     });
   });

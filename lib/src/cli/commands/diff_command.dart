@@ -62,9 +62,12 @@ This affects the exit code of this program.
     );
     argParser.addFlag(
       _optionNameCheckSdkVersion,
-      help:
-          'Determines if the SDK version should be checked.\n(defaults to off)',
-      defaultsTo: false,
+      help: '''
+Determines if the SDK version should be checked.
+Raising the minimum SDK version requires a minor version bump
+(a major version bump if classes can no longer be used as mixins due to Dart 3).
+''',
+      defaultsTo: true,
       negatable: true,
     );
     argParser.addFlag(
@@ -102,8 +105,10 @@ You may want to do this if you want to make sure
     argParser.addFlag(
       _optionNameIgnoreRequiredness,
       help: '''
-Whether to ignore the required aspect of interfaces 
-(yielding less strict version bump requirements)
+Whether to ignore that other packages can implement, extend
+or mix in interfaces (yielding less strict version bump requirements).
+If set, adding instance members and compatible signature changes of
+overridable members are treated as non-breaking.
 ''',
       defaultsTo: false,
       negatable: true,

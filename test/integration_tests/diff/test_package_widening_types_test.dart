@@ -30,10 +30,31 @@ void main() {
     group('widening types', () {
       late PackageApiDiffResult diffResult;
       setUpAll(() async {
-        diffResult = PackageApiDiffer().diff(
+        // `ClassA` can be implemented, so widening the parameter types of its
+        // methods breaks overrides. This group checks the rules for callers.
+        diffResult =
+            PackageApiDiffer(
+              options: const PackageApiDifferOptions(
+                doIgnoreRequiredness: true,
+              ),
+            ).diff(
+              oldApi: await packageAWithNarrowTypes.analyzePrepared(),
+              newApi: await packageAWithWiderTypes.analyzePrepared(),
+            );
+      });
+
+      test('is breaking for methods that can be overridden', () async {
+        final defaultDiffResult = PackageApiDiffer().diff(
           oldApi: await packageAWithNarrowTypes.analyzePrepared(),
           newApi: await packageAWithWiderTypes.analyzePrepared(),
         );
+        final paramChanges = defaultDiffResult.apiChanges.where(
+          (ac) =>
+              ac.changeDescription.contains('stringParam') ||
+              ac.changeDescription.contains('localTypeParam'),
+        );
+        expect(paramChanges, hasLength(2));
+        expect(paramChanges.every((ac) => ac.isBreaking), isTrue);
       });
 
       test(

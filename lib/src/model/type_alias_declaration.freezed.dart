@@ -20,6 +20,20 @@ mixin _$TypeAliasDeclaration {
   /// name of the aliased type
   String get aliasedTypeName;
 
+  /// full library name of the aliased type
+  String? get aliasedTypeFullLibraryName;
+
+  /// whether the aliased type is a function type
+  bool get isFunctionTypeAlias;
+
+  /// list of type parameter names
+  List<String> get typeParameterNames;
+
+  /// bounds of the type parameters (same order as [typeParameterNames],
+  /// `null` for unbounded type parameters).
+  /// Empty if the bounds are not known.
+  List<TypeIdentifier?> get typeParameterBounds;
+
   /// whether this type alias is deprecated
   bool get isDeprecated;
 
@@ -38,7 +52,9 @@ mixin _$TypeAliasDeclaration {
   @pragma('vm:prefer-inline')
   $TypeAliasDeclarationCopyWith<TypeAliasDeclaration> get copyWith =>
       _$TypeAliasDeclarationCopyWithImpl<TypeAliasDeclaration>(
-          this as TypeAliasDeclaration, _$identity);
+        this as TypeAliasDeclaration,
+        _$identity,
+      );
 
   @override
   bool operator ==(Object other) {
@@ -48,45 +64,74 @@ mixin _$TypeAliasDeclaration {
             (identical(other.name, name) || other.name == name) &&
             (identical(other.aliasedTypeName, aliasedTypeName) ||
                 other.aliasedTypeName == aliasedTypeName) &&
+            (identical(
+                  other.aliasedTypeFullLibraryName,
+                  aliasedTypeFullLibraryName,
+                ) ||
+                other.aliasedTypeFullLibraryName ==
+                    aliasedTypeFullLibraryName) &&
+            (identical(other.isFunctionTypeAlias, isFunctionTypeAlias) ||
+                other.isFunctionTypeAlias == isFunctionTypeAlias) &&
+            const DeepCollectionEquality().equals(
+              other.typeParameterNames,
+              typeParameterNames,
+            ) &&
+            const DeepCollectionEquality().equals(
+              other.typeParameterBounds,
+              typeParameterBounds,
+            ) &&
             (identical(other.isDeprecated, isDeprecated) ||
                 other.isDeprecated == isDeprecated) &&
             (identical(other.isExperimental, isExperimental) ||
                 other.isExperimental == isExperimental) &&
-            const DeepCollectionEquality()
-                .equals(other.entryPoints, entryPoints) &&
+            const DeepCollectionEquality().equals(
+              other.entryPoints,
+              entryPoints,
+            ) &&
             (identical(other.relativePath, relativePath) ||
                 other.relativePath == relativePath));
   }
 
   @override
   int get hashCode => Object.hash(
-      runtimeType,
-      name,
-      aliasedTypeName,
-      isDeprecated,
-      isExperimental,
-      const DeepCollectionEquality().hash(entryPoints),
-      relativePath);
+        runtimeType,
+        name,
+        aliasedTypeName,
+        aliasedTypeFullLibraryName,
+        isFunctionTypeAlias,
+        const DeepCollectionEquality().hash(typeParameterNames),
+        const DeepCollectionEquality().hash(typeParameterBounds),
+        isDeprecated,
+        isExperimental,
+        const DeepCollectionEquality().hash(entryPoints),
+        relativePath,
+      );
 
   @override
   String toString() {
-    return 'TypeAliasDeclaration(name: $name, aliasedTypeName: $aliasedTypeName, isDeprecated: $isDeprecated, isExperimental: $isExperimental, entryPoints: $entryPoints, relativePath: $relativePath)';
+    return 'TypeAliasDeclaration(name: $name, aliasedTypeName: $aliasedTypeName, aliasedTypeFullLibraryName: $aliasedTypeFullLibraryName, isFunctionTypeAlias: $isFunctionTypeAlias, typeParameterNames: $typeParameterNames, typeParameterBounds: $typeParameterBounds, isDeprecated: $isDeprecated, isExperimental: $isExperimental, entryPoints: $entryPoints, relativePath: $relativePath)';
   }
 }
 
 /// @nodoc
 abstract mixin class $TypeAliasDeclarationCopyWith<$Res> {
-  factory $TypeAliasDeclarationCopyWith(TypeAliasDeclaration value,
-          $Res Function(TypeAliasDeclaration) _then) =
-      _$TypeAliasDeclarationCopyWithImpl;
+  factory $TypeAliasDeclarationCopyWith(
+    TypeAliasDeclaration value,
+    $Res Function(TypeAliasDeclaration) _then,
+  ) = _$TypeAliasDeclarationCopyWithImpl;
   @useResult
-  $Res call(
-      {String name,
-      String aliasedTypeName,
-      bool isDeprecated,
-      bool isExperimental,
-      Set<String>? entryPoints,
-      String relativePath});
+  $Res call({
+    String name,
+    String aliasedTypeName,
+    String? aliasedTypeFullLibraryName,
+    bool isFunctionTypeAlias,
+    List<String> typeParameterNames,
+    List<TypeIdentifier?> typeParameterBounds,
+    bool isDeprecated,
+    bool isExperimental,
+    Set<String>? entryPoints,
+    String relativePath,
+  });
 }
 
 /// @nodoc
@@ -104,199 +149,59 @@ class _$TypeAliasDeclarationCopyWithImpl<$Res>
   $Res call({
     Object? name = null,
     Object? aliasedTypeName = null,
+    Object? aliasedTypeFullLibraryName = freezed,
+    Object? isFunctionTypeAlias = null,
+    Object? typeParameterNames = null,
+    Object? typeParameterBounds = null,
     Object? isDeprecated = null,
     Object? isExperimental = null,
     Object? entryPoints = freezed,
     Object? relativePath = null,
   }) {
-    return _then(_self.copyWith(
-      name: null == name
-          ? _self.name
-          : name // ignore: cast_nullable_to_non_nullable
-              as String,
-      aliasedTypeName: null == aliasedTypeName
-          ? _self.aliasedTypeName
-          : aliasedTypeName // ignore: cast_nullable_to_non_nullable
-              as String,
-      isDeprecated: null == isDeprecated
-          ? _self.isDeprecated
-          : isDeprecated // ignore: cast_nullable_to_non_nullable
-              as bool,
-      isExperimental: null == isExperimental
-          ? _self.isExperimental
-          : isExperimental // ignore: cast_nullable_to_non_nullable
-              as bool,
-      entryPoints: freezed == entryPoints
-          ? _self.entryPoints
-          : entryPoints // ignore: cast_nullable_to_non_nullable
-              as Set<String>?,
-      relativePath: null == relativePath
-          ? _self.relativePath
-          : relativePath // ignore: cast_nullable_to_non_nullable
-              as String,
-    ));
-  }
-}
-
-/// Adds pattern-matching-related methods to [TypeAliasDeclaration].
-extension TypeAliasDeclarationPatterns on TypeAliasDeclaration {
-  /// A variant of `map` that fallback to returning `orElse`.
-  ///
-  /// It is equivalent to doing:
-  /// ```dart
-  /// switch (sealedClass) {
-  ///   case final Subclass value:
-  ///     return ...;
-  ///   case _:
-  ///     return orElse();
-  /// }
-  /// ```
-
-  @optionalTypeArgs
-  TResult maybeMap<TResult extends Object?>(
-    TResult Function(_TypeAliasDeclaration value)? $default, {
-    required TResult orElse(),
-  }) {
-    final _that = this;
-    switch (_that) {
-      case _TypeAliasDeclaration() when $default != null:
-        return $default(_that);
-      case _:
-        return orElse();
-    }
-  }
-
-  /// A `switch`-like method, using callbacks.
-  ///
-  /// Callbacks receives the raw object, upcasted.
-  /// It is equivalent to doing:
-  /// ```dart
-  /// switch (sealedClass) {
-  ///   case final Subclass value:
-  ///     return ...;
-  ///   case final Subclass2 value:
-  ///     return ...;
-  /// }
-  /// ```
-
-  @optionalTypeArgs
-  TResult map<TResult extends Object?>(
-    TResult Function(_TypeAliasDeclaration value) $default,
-  ) {
-    final _that = this;
-    switch (_that) {
-      case _TypeAliasDeclaration():
-        return $default(_that);
-    }
-  }
-
-  /// A variant of `map` that fallback to returning `null`.
-  ///
-  /// It is equivalent to doing:
-  /// ```dart
-  /// switch (sealedClass) {
-  ///   case final Subclass value:
-  ///     return ...;
-  ///   case _:
-  ///     return null;
-  /// }
-  /// ```
-
-  @optionalTypeArgs
-  TResult? mapOrNull<TResult extends Object?>(
-    TResult? Function(_TypeAliasDeclaration value)? $default,
-  ) {
-    final _that = this;
-    switch (_that) {
-      case _TypeAliasDeclaration() when $default != null:
-        return $default(_that);
-      case _:
-        return null;
-    }
-  }
-
-  /// A variant of `when` that fallback to an `orElse` callback.
-  ///
-  /// It is equivalent to doing:
-  /// ```dart
-  /// switch (sealedClass) {
-  ///   case Subclass(:final field):
-  ///     return ...;
-  ///   case _:
-  ///     return orElse();
-  /// }
-  /// ```
-
-  @optionalTypeArgs
-  TResult maybeWhen<TResult extends Object?>(
-    TResult Function(String name, String aliasedTypeName, bool isDeprecated,
-            bool isExperimental, Set<String>? entryPoints, String relativePath)?
-        $default, {
-    required TResult orElse(),
-  }) {
-    final _that = this;
-    switch (_that) {
-      case _TypeAliasDeclaration() when $default != null:
-        return $default(_that.name, _that.aliasedTypeName, _that.isDeprecated,
-            _that.isExperimental, _that.entryPoints, _that.relativePath);
-      case _:
-        return orElse();
-    }
-  }
-
-  /// A `switch`-like method, using callbacks.
-  ///
-  /// As opposed to `map`, this offers destructuring.
-  /// It is equivalent to doing:
-  /// ```dart
-  /// switch (sealedClass) {
-  ///   case Subclass(:final field):
-  ///     return ...;
-  ///   case Subclass2(:final field2):
-  ///     return ...;
-  /// }
-  /// ```
-
-  @optionalTypeArgs
-  TResult when<TResult extends Object?>(
-    TResult Function(String name, String aliasedTypeName, bool isDeprecated,
-            bool isExperimental, Set<String>? entryPoints, String relativePath)
-        $default,
-  ) {
-    final _that = this;
-    switch (_that) {
-      case _TypeAliasDeclaration():
-        return $default(_that.name, _that.aliasedTypeName, _that.isDeprecated,
-            _that.isExperimental, _that.entryPoints, _that.relativePath);
-    }
-  }
-
-  /// A variant of `when` that fallback to returning `null`
-  ///
-  /// It is equivalent to doing:
-  /// ```dart
-  /// switch (sealedClass) {
-  ///   case Subclass(:final field):
-  ///     return ...;
-  ///   case _:
-  ///     return null;
-  /// }
-  /// ```
-
-  @optionalTypeArgs
-  TResult? whenOrNull<TResult extends Object?>(
-    TResult? Function(String name, String aliasedTypeName, bool isDeprecated,
-            bool isExperimental, Set<String>? entryPoints, String relativePath)?
-        $default,
-  ) {
-    final _that = this;
-    switch (_that) {
-      case _TypeAliasDeclaration() when $default != null:
-        return $default(_that.name, _that.aliasedTypeName, _that.isDeprecated,
-            _that.isExperimental, _that.entryPoints, _that.relativePath);
-      case _:
-        return null;
-    }
+    return _then(
+      _self.copyWith(
+        name: null == name
+            ? _self.name
+            : name // ignore: cast_nullable_to_non_nullable
+                as String,
+        aliasedTypeName: null == aliasedTypeName
+            ? _self.aliasedTypeName
+            : aliasedTypeName // ignore: cast_nullable_to_non_nullable
+                as String,
+        aliasedTypeFullLibraryName: freezed == aliasedTypeFullLibraryName
+            ? _self.aliasedTypeFullLibraryName
+            : aliasedTypeFullLibraryName // ignore: cast_nullable_to_non_nullable
+                as String?,
+        isFunctionTypeAlias: null == isFunctionTypeAlias
+            ? _self.isFunctionTypeAlias
+            : isFunctionTypeAlias // ignore: cast_nullable_to_non_nullable
+                as bool,
+        typeParameterNames: null == typeParameterNames
+            ? _self.typeParameterNames
+            : typeParameterNames // ignore: cast_nullable_to_non_nullable
+                as List<String>,
+        typeParameterBounds: null == typeParameterBounds
+            ? _self.typeParameterBounds
+            : typeParameterBounds // ignore: cast_nullable_to_non_nullable
+                as List<TypeIdentifier?>,
+        isDeprecated: null == isDeprecated
+            ? _self.isDeprecated
+            : isDeprecated // ignore: cast_nullable_to_non_nullable
+                as bool,
+        isExperimental: null == isExperimental
+            ? _self.isExperimental
+            : isExperimental // ignore: cast_nullable_to_non_nullable
+                as bool,
+        entryPoints: freezed == entryPoints
+            ? _self.entryPoints
+            : entryPoints // ignore: cast_nullable_to_non_nullable
+                as Set<String>?,
+        relativePath: null == relativePath
+            ? _self.relativePath
+            : relativePath // ignore: cast_nullable_to_non_nullable
+                as String,
+      ),
+    );
   }
 }
 
@@ -304,14 +209,20 @@ extension TypeAliasDeclarationPatterns on TypeAliasDeclaration {
 
 class _TypeAliasDeclaration extends TypeAliasDeclaration
     implements Declaration {
-  const _TypeAliasDeclaration(
-      {required this.name,
-      required this.aliasedTypeName,
-      required this.isDeprecated,
-      required this.isExperimental,
-      final Set<String>? entryPoints,
-      required this.relativePath})
-      : _entryPoints = entryPoints,
+  const _TypeAliasDeclaration({
+    required this.name,
+    required this.aliasedTypeName,
+    this.aliasedTypeFullLibraryName,
+    this.isFunctionTypeAlias = false,
+    final List<String> typeParameterNames = const <String>[],
+    final List<TypeIdentifier?> typeParameterBounds = const <TypeIdentifier?>[],
+    required this.isDeprecated,
+    required this.isExperimental,
+    final Set<String>? entryPoints,
+    required this.relativePath,
+  })  : _typeParameterNames = typeParameterNames,
+        _typeParameterBounds = typeParameterBounds,
+        _entryPoints = entryPoints,
         super._();
 
   /// name of this type alias
@@ -321,6 +232,45 @@ class _TypeAliasDeclaration extends TypeAliasDeclaration
   /// name of the aliased type
   @override
   final String aliasedTypeName;
+
+  /// full library name of the aliased type
+  @override
+  final String? aliasedTypeFullLibraryName;
+
+  /// whether the aliased type is a function type
+  @override
+  @JsonKey()
+  final bool isFunctionTypeAlias;
+
+  /// list of type parameter names
+  final List<String> _typeParameterNames;
+
+  /// list of type parameter names
+  @override
+  @JsonKey()
+  List<String> get typeParameterNames {
+    if (_typeParameterNames is EqualUnmodifiableListView)
+      return _typeParameterNames;
+    // ignore: implicit_dynamic_type
+    return EqualUnmodifiableListView(_typeParameterNames);
+  }
+
+  /// bounds of the type parameters (same order as [typeParameterNames],
+  /// `null` for unbounded type parameters).
+  /// Empty if the bounds are not known.
+  final List<TypeIdentifier?> _typeParameterBounds;
+
+  /// bounds of the type parameters (same order as [typeParameterNames],
+  /// `null` for unbounded type parameters).
+  /// Empty if the bounds are not known.
+  @override
+  @JsonKey()
+  List<TypeIdentifier?> get typeParameterBounds {
+    if (_typeParameterBounds is EqualUnmodifiableListView)
+      return _typeParameterBounds;
+    // ignore: implicit_dynamic_type
+    return EqualUnmodifiableListView(_typeParameterBounds);
+  }
 
   /// whether this type alias is deprecated
   @override
@@ -354,7 +304,9 @@ class _TypeAliasDeclaration extends TypeAliasDeclaration
   @pragma('vm:prefer-inline')
   _$TypeAliasDeclarationCopyWith<_TypeAliasDeclaration> get copyWith =>
       __$TypeAliasDeclarationCopyWithImpl<_TypeAliasDeclaration>(
-          this, _$identity);
+        this,
+        _$identity,
+      );
 
   @override
   bool operator ==(Object other) {
@@ -364,47 +316,76 @@ class _TypeAliasDeclaration extends TypeAliasDeclaration
             (identical(other.name, name) || other.name == name) &&
             (identical(other.aliasedTypeName, aliasedTypeName) ||
                 other.aliasedTypeName == aliasedTypeName) &&
+            (identical(
+                  other.aliasedTypeFullLibraryName,
+                  aliasedTypeFullLibraryName,
+                ) ||
+                other.aliasedTypeFullLibraryName ==
+                    aliasedTypeFullLibraryName) &&
+            (identical(other.isFunctionTypeAlias, isFunctionTypeAlias) ||
+                other.isFunctionTypeAlias == isFunctionTypeAlias) &&
+            const DeepCollectionEquality().equals(
+              other._typeParameterNames,
+              _typeParameterNames,
+            ) &&
+            const DeepCollectionEquality().equals(
+              other._typeParameterBounds,
+              _typeParameterBounds,
+            ) &&
             (identical(other.isDeprecated, isDeprecated) ||
                 other.isDeprecated == isDeprecated) &&
             (identical(other.isExperimental, isExperimental) ||
                 other.isExperimental == isExperimental) &&
-            const DeepCollectionEquality()
-                .equals(other._entryPoints, _entryPoints) &&
+            const DeepCollectionEquality().equals(
+              other._entryPoints,
+              _entryPoints,
+            ) &&
             (identical(other.relativePath, relativePath) ||
                 other.relativePath == relativePath));
   }
 
   @override
   int get hashCode => Object.hash(
-      runtimeType,
-      name,
-      aliasedTypeName,
-      isDeprecated,
-      isExperimental,
-      const DeepCollectionEquality().hash(_entryPoints),
-      relativePath);
+        runtimeType,
+        name,
+        aliasedTypeName,
+        aliasedTypeFullLibraryName,
+        isFunctionTypeAlias,
+        const DeepCollectionEquality().hash(_typeParameterNames),
+        const DeepCollectionEquality().hash(_typeParameterBounds),
+        isDeprecated,
+        isExperimental,
+        const DeepCollectionEquality().hash(_entryPoints),
+        relativePath,
+      );
 
   @override
   String toString() {
-    return 'TypeAliasDeclaration(name: $name, aliasedTypeName: $aliasedTypeName, isDeprecated: $isDeprecated, isExperimental: $isExperimental, entryPoints: $entryPoints, relativePath: $relativePath)';
+    return 'TypeAliasDeclaration(name: $name, aliasedTypeName: $aliasedTypeName, aliasedTypeFullLibraryName: $aliasedTypeFullLibraryName, isFunctionTypeAlias: $isFunctionTypeAlias, typeParameterNames: $typeParameterNames, typeParameterBounds: $typeParameterBounds, isDeprecated: $isDeprecated, isExperimental: $isExperimental, entryPoints: $entryPoints, relativePath: $relativePath)';
   }
 }
 
 /// @nodoc
 abstract mixin class _$TypeAliasDeclarationCopyWith<$Res>
     implements $TypeAliasDeclarationCopyWith<$Res> {
-  factory _$TypeAliasDeclarationCopyWith(_TypeAliasDeclaration value,
-          $Res Function(_TypeAliasDeclaration) _then) =
-      __$TypeAliasDeclarationCopyWithImpl;
+  factory _$TypeAliasDeclarationCopyWith(
+    _TypeAliasDeclaration value,
+    $Res Function(_TypeAliasDeclaration) _then,
+  ) = __$TypeAliasDeclarationCopyWithImpl;
   @override
   @useResult
-  $Res call(
-      {String name,
-      String aliasedTypeName,
-      bool isDeprecated,
-      bool isExperimental,
-      Set<String>? entryPoints,
-      String relativePath});
+  $Res call({
+    String name,
+    String aliasedTypeName,
+    String? aliasedTypeFullLibraryName,
+    bool isFunctionTypeAlias,
+    List<String> typeParameterNames,
+    List<TypeIdentifier?> typeParameterBounds,
+    bool isDeprecated,
+    bool isExperimental,
+    Set<String>? entryPoints,
+    String relativePath,
+  });
 }
 
 /// @nodoc
@@ -422,37 +403,59 @@ class __$TypeAliasDeclarationCopyWithImpl<$Res>
   $Res call({
     Object? name = null,
     Object? aliasedTypeName = null,
+    Object? aliasedTypeFullLibraryName = freezed,
+    Object? isFunctionTypeAlias = null,
+    Object? typeParameterNames = null,
+    Object? typeParameterBounds = null,
     Object? isDeprecated = null,
     Object? isExperimental = null,
     Object? entryPoints = freezed,
     Object? relativePath = null,
   }) {
-    return _then(_TypeAliasDeclaration(
-      name: null == name
-          ? _self.name
-          : name // ignore: cast_nullable_to_non_nullable
-              as String,
-      aliasedTypeName: null == aliasedTypeName
-          ? _self.aliasedTypeName
-          : aliasedTypeName // ignore: cast_nullable_to_non_nullable
-              as String,
-      isDeprecated: null == isDeprecated
-          ? _self.isDeprecated
-          : isDeprecated // ignore: cast_nullable_to_non_nullable
-              as bool,
-      isExperimental: null == isExperimental
-          ? _self.isExperimental
-          : isExperimental // ignore: cast_nullable_to_non_nullable
-              as bool,
-      entryPoints: freezed == entryPoints
-          ? _self._entryPoints
-          : entryPoints // ignore: cast_nullable_to_non_nullable
-              as Set<String>?,
-      relativePath: null == relativePath
-          ? _self.relativePath
-          : relativePath // ignore: cast_nullable_to_non_nullable
-              as String,
-    ));
+    return _then(
+      _TypeAliasDeclaration(
+        name: null == name
+            ? _self.name
+            : name // ignore: cast_nullable_to_non_nullable
+                as String,
+        aliasedTypeName: null == aliasedTypeName
+            ? _self.aliasedTypeName
+            : aliasedTypeName // ignore: cast_nullable_to_non_nullable
+                as String,
+        aliasedTypeFullLibraryName: freezed == aliasedTypeFullLibraryName
+            ? _self.aliasedTypeFullLibraryName
+            : aliasedTypeFullLibraryName // ignore: cast_nullable_to_non_nullable
+                as String?,
+        isFunctionTypeAlias: null == isFunctionTypeAlias
+            ? _self.isFunctionTypeAlias
+            : isFunctionTypeAlias // ignore: cast_nullable_to_non_nullable
+                as bool,
+        typeParameterNames: null == typeParameterNames
+            ? _self._typeParameterNames
+            : typeParameterNames // ignore: cast_nullable_to_non_nullable
+                as List<String>,
+        typeParameterBounds: null == typeParameterBounds
+            ? _self._typeParameterBounds
+            : typeParameterBounds // ignore: cast_nullable_to_non_nullable
+                as List<TypeIdentifier?>,
+        isDeprecated: null == isDeprecated
+            ? _self.isDeprecated
+            : isDeprecated // ignore: cast_nullable_to_non_nullable
+                as bool,
+        isExperimental: null == isExperimental
+            ? _self.isExperimental
+            : isExperimental // ignore: cast_nullable_to_non_nullable
+                as bool,
+        entryPoints: freezed == entryPoints
+            ? _self._entryPoints
+            : entryPoints // ignore: cast_nullable_to_non_nullable
+                as Set<String>?,
+        relativePath: null == relativePath
+            ? _self.relativePath
+            : relativePath // ignore: cast_nullable_to_non_nullable
+                as String,
+      ),
+    );
   }
 }
 

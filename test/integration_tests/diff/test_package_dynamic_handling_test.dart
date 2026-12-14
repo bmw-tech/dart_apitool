@@ -46,24 +46,26 @@ void main() {
         expect(paramChange.isBreaking, isFalse);
       });
 
-      test('is no breaking change for function return types', () {
+      // callers might rely on dynamic member access or implicit downcasts
+      // (https://dart.dev/tools/pub/semver-rules#return-types)
+      test('is a breaking change for function return types', () {
         final functionChange = diffResult.apiChanges
             .where(
               (ac) =>
                   ac.affectedDeclaration?.name.contains('function') ?? false,
             )
             .single;
-        expect(functionChange.isBreaking, isFalse);
+        expect(functionChange.isBreaking, isTrue);
       });
 
-      test('is no breaking change for property types)', () {
+      test('is a breaking change for property types)', () {
         final functionChange = diffResult.apiChanges
             .where(
               (ac) =>
                   ac.affectedDeclaration?.name.contains('property') ?? false,
             )
             .single;
-        expect(functionChange.isBreaking, isFalse);
+        expect(functionChange.isBreaking, isTrue);
       });
     });
     group('turning Object? type to dynamic', () {

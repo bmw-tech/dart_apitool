@@ -74,6 +74,37 @@ void main() {
       );
       expect(versionChangeCheckResult.success, isTrue);
     });
+    test(
+      'is NOT fine with minor and patch changes and patch version change',
+      () {
+        final versionChangeCheckResult = VersionCheck.check(
+          diffResult: createDiffResult(
+            changeTypes: [
+              ApiChangeType.changeCompatiblePatch,
+              ApiChangeType.addCompatibleMinor,
+            ],
+          ),
+          oldPackageApi: createTestPackageApi(packageVersion: '1.0.0'),
+          newPackageApi: createTestPackageApi(packageVersion: '1.0.1'),
+          ignorePrerelease: true,
+          versionCheckMode: VersionCheckMode.fully,
+        );
+        expect(versionChangeCheckResult.success, isFalse);
+        expect(versionChangeCheckResult.neededVersion, Version(1, 1, 0));
+      },
+    );
+    test('is fine with only patch changes and patch version change', () {
+      final versionChangeCheckResult = VersionCheck.check(
+        diffResult: createDiffResult(
+          changeTypes: [ApiChangeType.changeCompatiblePatch],
+        ),
+        oldPackageApi: createTestPackageApi(packageVersion: '1.0.0'),
+        newPackageApi: createTestPackageApi(packageVersion: '1.0.1'),
+        ignorePrerelease: true,
+        versionCheckMode: VersionCheckMode.fully,
+      );
+      expect(versionChangeCheckResult.success, isTrue);
+    });
     test('is NOT fine with non-breaking change and patch version change', () {
       final versionChangeCheckResult = VersionCheck.check(
         diffResult: createDiffResult(

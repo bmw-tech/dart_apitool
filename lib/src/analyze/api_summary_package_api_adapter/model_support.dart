@@ -56,6 +56,36 @@ final class _DeclarationKey {
   int get hashCode => Object.hash(name, libraryUri);
 }
 
+/// Declaration level traits of an interface that are copied unchanged into
+/// the [InterfaceDeclaration].
+final class _InterfaceTraits {
+  final InterfaceKind kind;
+  final bool isBase;
+  final bool isInterface;
+  final bool isFinal;
+  final bool isMixinClass;
+  final Set<String> sealedSubtypeNames;
+  final bool hasNonPublicSealedSubtypes;
+  final Set<String> superclassConstraintNames;
+  final String? extendedTypeName;
+  final String? extendedTypeFullLibraryName;
+  final List<TypeIdentifier?> typeParameterBounds;
+
+  const _InterfaceTraits({
+    required this.kind,
+    this.isBase = false,
+    this.isInterface = false,
+    this.isFinal = false,
+    this.isMixinClass = false,
+    this.sealedSubtypeNames = const {},
+    this.hasNonPublicSealedSubtypes = false,
+    this.superclassConstraintNames = const {},
+    this.extendedTypeName,
+    this.extendedTypeFullLibraryName,
+    this.typeParameterBounds = const [],
+  });
+}
+
 final class _InterfaceDraft {
   final String name;
   final bool isDeprecated;
@@ -75,6 +105,7 @@ final class _InterfaceDraft {
   final List<api_summary.ApiType> mixedInTypes;
   final List<api_summary.ApiType> interfaceTypes;
   final api_summary.ApiType? extraHierarchyType;
+  final _InterfaceTraits traits;
 
   const _InterfaceDraft({
     required this.name,
@@ -95,6 +126,7 @@ final class _InterfaceDraft {
     this.mixedInTypes = const [],
     this.interfaceTypes = const [],
     this.extraHierarchyType,
+    required this.traits,
   });
 
   /// The types this draft inherits members from, the closest first.
@@ -111,6 +143,17 @@ final class _InterfaceDraft {
       isExperimental: isExperimental,
       isSealed: isSealed,
       isAbstract: isAbstract,
+      kind: traits.kind,
+      isBase: traits.isBase,
+      isInterface: traits.isInterface,
+      isFinal: traits.isFinal,
+      isMixinClass: traits.isMixinClass,
+      sealedSubtypeNames: traits.sealedSubtypeNames,
+      hasNonPublicSealedSubtypes: traits.hasNonPublicSealedSubtypes,
+      superclassConstraintNames: traits.superclassConstraintNames,
+      extendedTypeName: traits.extendedTypeName,
+      extendedTypeFullLibraryName: traits.extendedTypeFullLibraryName,
+      typeParameterBounds: traits.typeParameterBounds,
       typeUsages: typeUsages,
       typeParameterNames: typeParameterNames,
       superTypeNames: superTypeNames,
@@ -145,6 +188,7 @@ final class _InterfaceDraft {
       mixedInTypes: mixedInTypes,
       interfaceTypes: interfaceTypes,
       extraHierarchyType: extraHierarchyType,
+      traits: traits,
     );
   }
 
@@ -168,6 +212,7 @@ final class _InterfaceDraft {
       mixedInTypes: [...mixedInTypes, ...other.mixedInTypes],
       interfaceTypes: interfaceTypes,
       extraHierarchyType: extraHierarchyType ?? other.extraHierarchyType,
+      traits: traits,
     );
   }
 
@@ -191,6 +236,7 @@ final class _InterfaceDraft {
       mixedInTypes: mixedInTypes,
       interfaceTypes: interfaceTypes,
       extraHierarchyType: extraHierarchyType,
+      traits: traits,
     );
   }
 }
@@ -248,6 +294,7 @@ final class _FieldAccumulator {
   bool isExperimental = false;
   bool isStatic = false;
   bool isConst = false;
+  bool isEnumValue = false;
   bool isReadable = false;
   bool isWriteable = false;
   String? constantValue;
@@ -263,6 +310,7 @@ final class _FieldAccumulator {
     isExperimental = isExperimental || executable.isExperimental;
     isStatic = isStatic || executable.isStatic;
     isConst = isConst || executable.isConst;
+    isEnumValue = isEnumValue || executable.isEnumConstant;
 
     switch (executable.kind) {
       case api_summary.ApiExecutableKind.getter:
@@ -292,6 +340,7 @@ final class _FieldAccumulator {
       isDeprecated: isDeprecated,
       isStatic: isStatic,
       isConst: isConst,
+      isEnumValue: isEnumValue,
       isExperimental: isExperimental,
       entryPoints: entryPoints,
       relativePath: relativePath,

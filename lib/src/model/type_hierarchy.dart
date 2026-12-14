@@ -22,6 +22,12 @@ sealed class TypeIdentifier with _$TypeIdentifier {
   /// returns true if this type identifier is the dynamic type
   bool get isDynamic => typeName == 'dynamic';
 
+  /// returns true if this type identifier is the void type
+  bool get isVoid => typeName == 'void';
+
+  /// returns true if this type identifier is the (non-nullable) bottom type
+  bool get isNever => typeName == 'Never';
+
   /// returns the name without the nullable flag
   String get nonNullableTypeName => typeName.endsWith('?')
       ? typeName.substring(0, typeName.length - 1)
@@ -311,9 +317,23 @@ class TypeHierarchy {
     } else {
       // for types returned: narrowing (going to more specific types) is compatible
       // widening (going to more general types like dynamic) is NOT compatible
-      // Exception: changing FROM dynamic to anything specific is narrowing and compatible
+      // Exception: changing away FROM dynamic is breaking as callers might rely
+      // on dynamic member access or implicit downcasts
       if (oldTypeIdentifier.isDynamic && !newTypeIdentifier.isDynamic) {
-        return true; // narrowing from dynamic to specific type is compatible
+        return false;
+      }
+      // callers can't use the result of a void function
+      if (newTypeIdentifier.isVoid) {
+        return oldTypeIdentifier.isVoid;
+      }
+      // callers can't use the result of a void function, so they keep working
+      // if it returns something
+      if (oldTypeIdentifier.isVoid) {
+        return true;
+      }
+      // Never is a subtype of every type
+      if (newTypeIdentifier.isNever) {
+        return true;
       }
     }
     // if we try to replace a nullable type with a non-nullable for types passed in then we can return early
@@ -481,8 +501,10 @@ class TypeHierarchy {
     TypeIdentifier subType,
     TypeIdentifier superType,
   ) {
-    // If super type is dynamic, any type is a subtype
-    if (superType.isDynamic) {
+    // If super type is a top type, any type is a subtype
+    if (superType.isDynamic ||
+        superType.isVoid ||
+        superType.typeName == 'Object?') {
       return true;
     }
 

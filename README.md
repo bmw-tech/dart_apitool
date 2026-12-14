@@ -97,7 +97,9 @@ Usage: dart-apitool diff [arguments]
                                          This affects the exit code of this program.
                                          [none, fully (default), onlyBreakingChanges]
     --[no-]check-sdk-version             Determines if the SDK version should be checked.
-                                         (defaults to off)
+                                         Raising the minimum SDK version requires a minor version bump
+                                         (a major version bump if classes can no longer be used as mixins due to Dart 3).
+                                         (defaults to on)
     --[no-]ignore-prerelease             Determines if the pre-release aspect of the new version
                                          shall be ignored when checking versions.
                                          You may want to do this if you want to make sure
@@ -108,8 +110,10 @@ Usage: dart-apitool diff [arguments]
                                          [none, allowAdding (default), strict]
     --[no-]remove-example                DEPRECATED - Removes examples from the package to analyze. (has no effect any more)
                                          (defaults to on)
-    --[no-]ignore-requiredness           Whether to ignore the required aspect of interfaces 
-                                         (yielding less strict version bump requirements)
+    --[no-]ignore-requiredness           Whether to ignore that other packages can implement, extend
+                                         or mix in interfaces (yielding less strict version bump requirements).
+                                         If set, adding instance members and compatible signature changes of
+                                         overridable members are treated as non-breaking.
     --[no-]set-exit-on-version-check-failure Sets exit code to != 0 if the 
                                          version check fails. Has no effect if 
                                          --version-check-mode=none.

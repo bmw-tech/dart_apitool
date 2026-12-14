@@ -307,7 +307,9 @@ void main() {
         typeParameterAddedChange.contextTrace.first,
         isA<ExecutableDeclaration>(),
       );
-      expect(typeParameterAddedChange.type, ApiChangeType.addBreaking);
+      // callers of a non generic top level function can't pass type
+      // arguments, so they get inferred
+      expect(typeParameterAddedChange.type, ApiChangeType.addCompatibleMinor);
       expect(
         typeParameterAddedChange.changeDescription,
         contains('Type Parameter "T"'),
@@ -496,7 +498,9 @@ void main() {
           deprecatedAddedChange.contextTrace.first,
           isA<ExecutableDeclaration>(),
         );
-        expect(deprecatedAddedChange.type, ApiChangeType.addBreaking);
+        // callers of a non generic top level function can't pass type
+        // arguments, so they get inferred
+        expect(deprecatedAddedChange.type, ApiChangeType.addCompatibleMinor);
         expect(deprecatedAddedChange.changeDescription, contains('"T"'));
       },
     );
@@ -993,5 +997,157 @@ void main() {
         );
       },
     );
+  });
+
+  group('SDK and dependency changes', () {
+    PackageApi apiWith({
+      String minSdkVersion = '3.0.0',
+      List<PackageDependency> dependencies = const [],
+    }) => packageClassAApi.copyWith(
+      minSdkVersion: Version.parse(minSdkVersion),
+      packageDependencies: dependencies,
+    );
+
+    ApiChange singleChange(PackageApi oldApi, PackageApi newApi) =>
+        PackageApiDiffer()
+            .diff(oldApi: oldApi, newApi: newApi)
+            .apiChanges
+            .single;
+
+    test('raising the minimum SDK version is a minor change', () {
+      final change = singleChange(
+        apiWith(minSdkVersion: '3.5.0'),
+        apiWith(minSdkVersion: '3.6.0'),
+      );
+      expect(change.changeCode, ApiChangeCode.csdk02);
+      expect(change.type, ApiChangeType.changeCompatibleMinor);
+    });
+
+    PackageApi withClassA(
+      PackageApi api,
+      InterfaceDeclaration Function(InterfaceDeclaration) change,
+    ) => api.copyWith(
+      interfaceDeclarations: api.interfaceDeclarations.map(change).toList(),
+    );
+
+    test(
+      'raising the minimum SDK version to Dart 3 is breaking if classes can no longer be mixed in',
+      () {
+        // ClassA has no declared constructors => usable as mixin before Dart 3
+        final change = singleChange(
+          apiWith(minSdkVersion: '2.19.0'),
+          apiWith(minSdkVersion: '3.0.0'),
+        );
+        expect(change.changeCode, ApiChangeCode.csdk02);
+        expect(change.type, ApiChangeType.changeBreaking);
+        expect(change.changeDescription, contains('ClassA'));
+      },
+    );
+
+    test(
+      'raising the minimum SDK version to Dart 3 is minor if classes stay mixable',
+      () {
+        final change = PackageApiDiffer()
+            .diff(
+              oldApi: apiWith(minSdkVersion: '2.19.0'),
+              newApi: withClassA(
+                apiWith(minSdkVersion: '3.0.0'),
+                (classA) => classA.copyWith(isMixinClass: true),
+              ),
+            )
+            .apiChanges
+            .singleWhere((c) => c.changeCode == ApiChangeCode.csdk02);
+        expect(change.changeCode, ApiChangeCode.csdk02);
+        expect(change.type, ApiChangeType.changeCompatibleMinor);
+      },
+    );
+
+    test(
+      'raising the minimum SDK version to Dart 3 is minor if no class was usable as mixin',
+      () {
+        InterfaceDeclaration withConstructorParameter(
+          InterfaceDeclaration classA,
+        ) => classA.copyWith(
+          executableDeclarations: classA.executableDeclarations
+              .map(
+                (constructor) => constructor.copyWith(
+                  parameters: const [
+                    ExecutableParameterDeclaration(
+                      isRequired: true,
+                      isNamed: false,
+                      name: 'value',
+                      isDeprecated: false,
+                      isExperimental: false,
+                      typeName: 'int',
+                      typeFullLibraryName: 'dart:core',
+                      relativePath: '',
+                    ),
+                  ],
+                ),
+              )
+              .toList(),
+        );
+        final change = singleChange(
+          withClassA(
+            apiWith(minSdkVersion: '2.19.0'),
+            withConstructorParameter,
+          ),
+          withClassA(apiWith(minSdkVersion: '3.0.0'), withConstructorParameter),
+        );
+        expect(change.changeCode, ApiChangeCode.csdk02);
+        expect(change.type, ApiChangeType.changeCompatibleMinor);
+      },
+    );
+
+    PackageDependency dependency(String version, {required bool isPublic}) =>
+        PackageDependency(
+          packageName: 'dep',
+          packageVersion: version,
+          isReferencedInPublicApi: isPublic,
+        );
+
+    test('a new major version of a public API dependency is breaking', () {
+      final change = singleChange(
+        apiWith(dependencies: [dependency('^1.0.0', isPublic: true)]),
+        apiWith(dependencies: [dependency('^2.0.0', isPublic: true)]),
+      );
+      expect(change.changeCode, ApiChangeCode.cd03);
+      expect(change.type, ApiChangeType.changeBreaking);
+    });
+
+    test('a new major version of an internal dependency is a patch', () {
+      final change = singleChange(
+        apiWith(dependencies: [dependency('^1.0.0', isPublic: false)]),
+        apiWith(dependencies: [dependency('^2.0.0', isPublic: false)]),
+      );
+      expect(change.changeCode, ApiChangeCode.cd03);
+      expect(change.type, ApiChangeType.changeCompatiblePatch);
+    });
+
+    test('raising the lower bound of a dependency is a patch', () {
+      final change = singleChange(
+        apiWith(dependencies: [dependency('^1.0.0', isPublic: true)]),
+        apiWith(dependencies: [dependency('^1.2.0', isPublic: true)]),
+      );
+      expect(change.changeCode, ApiChangeCode.cd03);
+      expect(change.type, ApiChangeType.changeCompatiblePatch);
+    });
+
+    test('adding a dependency depends on its use in the public API', () {
+      expect(
+        singleChange(
+          apiWith(),
+          apiWith(dependencies: [dependency('^1.0.0', isPublic: true)]),
+        ).type,
+        ApiChangeType.addCompatibleMinor,
+      );
+      expect(
+        singleChange(
+          apiWith(),
+          apiWith(dependencies: [dependency('^1.0.0', isPublic: false)]),
+        ).type,
+        ApiChangeType.addCompatiblePatch,
+      );
+    });
   });
 }

@@ -32,6 +32,9 @@ mixin _$FieldDeclaration {
   /// whether this field is a constant
   bool get isConst;
 
+  /// whether this field is a value of an enum
+  bool get isEnumValue;
+
   /// whether this field is experimental
   bool get isExperimental;
 
@@ -56,7 +59,9 @@ mixin _$FieldDeclaration {
   @pragma('vm:prefer-inline')
   $FieldDeclarationCopyWith<FieldDeclaration> get copyWith =>
       _$FieldDeclarationCopyWithImpl<FieldDeclaration>(
-          this as FieldDeclaration, _$identity);
+        this as FieldDeclaration,
+        _$identity,
+      );
 
   @override
   bool operator ==(Object other) {
@@ -73,10 +78,14 @@ mixin _$FieldDeclaration {
             (identical(other.isStatic, isStatic) ||
                 other.isStatic == isStatic) &&
             (identical(other.isConst, isConst) || other.isConst == isConst) &&
+            (identical(other.isEnumValue, isEnumValue) ||
+                other.isEnumValue == isEnumValue) &&
             (identical(other.isExperimental, isExperimental) ||
                 other.isExperimental == isExperimental) &&
-            const DeepCollectionEquality()
-                .equals(other.entryPoints, entryPoints) &&
+            const DeepCollectionEquality().equals(
+              other.entryPoints,
+              entryPoints,
+            ) &&
             (identical(other.relativePath, relativePath) ||
                 other.relativePath == relativePath) &&
             (identical(other.isReadable, isReadable) ||
@@ -89,45 +98,50 @@ mixin _$FieldDeclaration {
 
   @override
   int get hashCode => Object.hash(
-      runtimeType,
-      typeName,
-      typeFullLibraryName,
-      name,
-      isDeprecated,
-      isStatic,
-      isConst,
-      isExperimental,
-      const DeepCollectionEquality().hash(entryPoints),
-      relativePath,
-      isReadable,
-      isWriteable,
-      constantValue);
+        runtimeType,
+        typeName,
+        typeFullLibraryName,
+        name,
+        isDeprecated,
+        isStatic,
+        isConst,
+        isEnumValue,
+        isExperimental,
+        const DeepCollectionEquality().hash(entryPoints),
+        relativePath,
+        isReadable,
+        isWriteable,
+        constantValue,
+      );
 
   @override
   String toString() {
-    return 'FieldDeclaration(typeName: $typeName, typeFullLibraryName: $typeFullLibraryName, name: $name, isDeprecated: $isDeprecated, isStatic: $isStatic, isConst: $isConst, isExperimental: $isExperimental, entryPoints: $entryPoints, relativePath: $relativePath, isReadable: $isReadable, isWriteable: $isWriteable, constantValue: $constantValue)';
+    return 'FieldDeclaration(typeName: $typeName, typeFullLibraryName: $typeFullLibraryName, name: $name, isDeprecated: $isDeprecated, isStatic: $isStatic, isConst: $isConst, isEnumValue: $isEnumValue, isExperimental: $isExperimental, entryPoints: $entryPoints, relativePath: $relativePath, isReadable: $isReadable, isWriteable: $isWriteable, constantValue: $constantValue)';
   }
 }
 
 /// @nodoc
 abstract mixin class $FieldDeclarationCopyWith<$Res> {
   factory $FieldDeclarationCopyWith(
-          FieldDeclaration value, $Res Function(FieldDeclaration) _then) =
-      _$FieldDeclarationCopyWithImpl;
+    FieldDeclaration value,
+    $Res Function(FieldDeclaration) _then,
+  ) = _$FieldDeclarationCopyWithImpl;
   @useResult
-  $Res call(
-      {String typeName,
-      String? typeFullLibraryName,
-      String name,
-      bool isDeprecated,
-      bool isStatic,
-      bool isConst,
-      bool isExperimental,
-      Set<String>? entryPoints,
-      String relativePath,
-      bool isReadable,
-      bool isWriteable,
-      String? constantValue});
+  $Res call({
+    String typeName,
+    String? typeFullLibraryName,
+    String name,
+    bool isDeprecated,
+    bool isStatic,
+    bool isConst,
+    bool isEnumValue,
+    bool isExperimental,
+    Set<String>? entryPoints,
+    String relativePath,
+    bool isReadable,
+    bool isWriteable,
+    String? constantValue,
+  });
 }
 
 /// @nodoc
@@ -149,6 +163,7 @@ class _$FieldDeclarationCopyWithImpl<$Res>
     Object? isDeprecated = null,
     Object? isStatic = null,
     Object? isConst = null,
+    Object? isEnumValue = null,
     Object? isExperimental = null,
     Object? entryPoints = freezed,
     Object? relativePath = null,
@@ -156,304 +171,83 @@ class _$FieldDeclarationCopyWithImpl<$Res>
     Object? isWriteable = null,
     Object? constantValue = freezed,
   }) {
-    return _then(_self.copyWith(
-      typeName: null == typeName
-          ? _self.typeName
-          : typeName // ignore: cast_nullable_to_non_nullable
-              as String,
-      typeFullLibraryName: freezed == typeFullLibraryName
-          ? _self.typeFullLibraryName
-          : typeFullLibraryName // ignore: cast_nullable_to_non_nullable
-              as String?,
-      name: null == name
-          ? _self.name
-          : name // ignore: cast_nullable_to_non_nullable
-              as String,
-      isDeprecated: null == isDeprecated
-          ? _self.isDeprecated
-          : isDeprecated // ignore: cast_nullable_to_non_nullable
-              as bool,
-      isStatic: null == isStatic
-          ? _self.isStatic
-          : isStatic // ignore: cast_nullable_to_non_nullable
-              as bool,
-      isConst: null == isConst
-          ? _self.isConst
-          : isConst // ignore: cast_nullable_to_non_nullable
-              as bool,
-      isExperimental: null == isExperimental
-          ? _self.isExperimental
-          : isExperimental // ignore: cast_nullable_to_non_nullable
-              as bool,
-      entryPoints: freezed == entryPoints
-          ? _self.entryPoints
-          : entryPoints // ignore: cast_nullable_to_non_nullable
-              as Set<String>?,
-      relativePath: null == relativePath
-          ? _self.relativePath
-          : relativePath // ignore: cast_nullable_to_non_nullable
-              as String,
-      isReadable: null == isReadable
-          ? _self.isReadable
-          : isReadable // ignore: cast_nullable_to_non_nullable
-              as bool,
-      isWriteable: null == isWriteable
-          ? _self.isWriteable
-          : isWriteable // ignore: cast_nullable_to_non_nullable
-              as bool,
-      constantValue: freezed == constantValue
-          ? _self.constantValue
-          : constantValue // ignore: cast_nullable_to_non_nullable
-              as String?,
-    ));
-  }
-}
-
-/// Adds pattern-matching-related methods to [FieldDeclaration].
-extension FieldDeclarationPatterns on FieldDeclaration {
-  /// A variant of `map` that fallback to returning `orElse`.
-  ///
-  /// It is equivalent to doing:
-  /// ```dart
-  /// switch (sealedClass) {
-  ///   case final Subclass value:
-  ///     return ...;
-  ///   case _:
-  ///     return orElse();
-  /// }
-  /// ```
-
-  @optionalTypeArgs
-  TResult maybeMap<TResult extends Object?>(
-    TResult Function(_FieldDeclaration value)? $default, {
-    required TResult orElse(),
-  }) {
-    final _that = this;
-    switch (_that) {
-      case _FieldDeclaration() when $default != null:
-        return $default(_that);
-      case _:
-        return orElse();
-    }
-  }
-
-  /// A `switch`-like method, using callbacks.
-  ///
-  /// Callbacks receives the raw object, upcasted.
-  /// It is equivalent to doing:
-  /// ```dart
-  /// switch (sealedClass) {
-  ///   case final Subclass value:
-  ///     return ...;
-  ///   case final Subclass2 value:
-  ///     return ...;
-  /// }
-  /// ```
-
-  @optionalTypeArgs
-  TResult map<TResult extends Object?>(
-    TResult Function(_FieldDeclaration value) $default,
-  ) {
-    final _that = this;
-    switch (_that) {
-      case _FieldDeclaration():
-        return $default(_that);
-    }
-  }
-
-  /// A variant of `map` that fallback to returning `null`.
-  ///
-  /// It is equivalent to doing:
-  /// ```dart
-  /// switch (sealedClass) {
-  ///   case final Subclass value:
-  ///     return ...;
-  ///   case _:
-  ///     return null;
-  /// }
-  /// ```
-
-  @optionalTypeArgs
-  TResult? mapOrNull<TResult extends Object?>(
-    TResult? Function(_FieldDeclaration value)? $default,
-  ) {
-    final _that = this;
-    switch (_that) {
-      case _FieldDeclaration() when $default != null:
-        return $default(_that);
-      case _:
-        return null;
-    }
-  }
-
-  /// A variant of `when` that fallback to an `orElse` callback.
-  ///
-  /// It is equivalent to doing:
-  /// ```dart
-  /// switch (sealedClass) {
-  ///   case Subclass(:final field):
-  ///     return ...;
-  ///   case _:
-  ///     return orElse();
-  /// }
-  /// ```
-
-  @optionalTypeArgs
-  TResult maybeWhen<TResult extends Object?>(
-    TResult Function(
-            String typeName,
-            String? typeFullLibraryName,
-            String name,
-            bool isDeprecated,
-            bool isStatic,
-            bool isConst,
-            bool isExperimental,
-            Set<String>? entryPoints,
-            String relativePath,
-            bool isReadable,
-            bool isWriteable,
-            String? constantValue)?
-        $default, {
-    required TResult orElse(),
-  }) {
-    final _that = this;
-    switch (_that) {
-      case _FieldDeclaration() when $default != null:
-        return $default(
-            _that.typeName,
-            _that.typeFullLibraryName,
-            _that.name,
-            _that.isDeprecated,
-            _that.isStatic,
-            _that.isConst,
-            _that.isExperimental,
-            _that.entryPoints,
-            _that.relativePath,
-            _that.isReadable,
-            _that.isWriteable,
-            _that.constantValue);
-      case _:
-        return orElse();
-    }
-  }
-
-  /// A `switch`-like method, using callbacks.
-  ///
-  /// As opposed to `map`, this offers destructuring.
-  /// It is equivalent to doing:
-  /// ```dart
-  /// switch (sealedClass) {
-  ///   case Subclass(:final field):
-  ///     return ...;
-  ///   case Subclass2(:final field2):
-  ///     return ...;
-  /// }
-  /// ```
-
-  @optionalTypeArgs
-  TResult when<TResult extends Object?>(
-    TResult Function(
-            String typeName,
-            String? typeFullLibraryName,
-            String name,
-            bool isDeprecated,
-            bool isStatic,
-            bool isConst,
-            bool isExperimental,
-            Set<String>? entryPoints,
-            String relativePath,
-            bool isReadable,
-            bool isWriteable,
-            String? constantValue)
-        $default,
-  ) {
-    final _that = this;
-    switch (_that) {
-      case _FieldDeclaration():
-        return $default(
-            _that.typeName,
-            _that.typeFullLibraryName,
-            _that.name,
-            _that.isDeprecated,
-            _that.isStatic,
-            _that.isConst,
-            _that.isExperimental,
-            _that.entryPoints,
-            _that.relativePath,
-            _that.isReadable,
-            _that.isWriteable,
-            _that.constantValue);
-    }
-  }
-
-  /// A variant of `when` that fallback to returning `null`
-  ///
-  /// It is equivalent to doing:
-  /// ```dart
-  /// switch (sealedClass) {
-  ///   case Subclass(:final field):
-  ///     return ...;
-  ///   case _:
-  ///     return null;
-  /// }
-  /// ```
-
-  @optionalTypeArgs
-  TResult? whenOrNull<TResult extends Object?>(
-    TResult? Function(
-            String typeName,
-            String? typeFullLibraryName,
-            String name,
-            bool isDeprecated,
-            bool isStatic,
-            bool isConst,
-            bool isExperimental,
-            Set<String>? entryPoints,
-            String relativePath,
-            bool isReadable,
-            bool isWriteable,
-            String? constantValue)?
-        $default,
-  ) {
-    final _that = this;
-    switch (_that) {
-      case _FieldDeclaration() when $default != null:
-        return $default(
-            _that.typeName,
-            _that.typeFullLibraryName,
-            _that.name,
-            _that.isDeprecated,
-            _that.isStatic,
-            _that.isConst,
-            _that.isExperimental,
-            _that.entryPoints,
-            _that.relativePath,
-            _that.isReadable,
-            _that.isWriteable,
-            _that.constantValue);
-      case _:
-        return null;
-    }
+    return _then(
+      _self.copyWith(
+        typeName: null == typeName
+            ? _self.typeName
+            : typeName // ignore: cast_nullable_to_non_nullable
+                as String,
+        typeFullLibraryName: freezed == typeFullLibraryName
+            ? _self.typeFullLibraryName
+            : typeFullLibraryName // ignore: cast_nullable_to_non_nullable
+                as String?,
+        name: null == name
+            ? _self.name
+            : name // ignore: cast_nullable_to_non_nullable
+                as String,
+        isDeprecated: null == isDeprecated
+            ? _self.isDeprecated
+            : isDeprecated // ignore: cast_nullable_to_non_nullable
+                as bool,
+        isStatic: null == isStatic
+            ? _self.isStatic
+            : isStatic // ignore: cast_nullable_to_non_nullable
+                as bool,
+        isConst: null == isConst
+            ? _self.isConst
+            : isConst // ignore: cast_nullable_to_non_nullable
+                as bool,
+        isEnumValue: null == isEnumValue
+            ? _self.isEnumValue
+            : isEnumValue // ignore: cast_nullable_to_non_nullable
+                as bool,
+        isExperimental: null == isExperimental
+            ? _self.isExperimental
+            : isExperimental // ignore: cast_nullable_to_non_nullable
+                as bool,
+        entryPoints: freezed == entryPoints
+            ? _self.entryPoints
+            : entryPoints // ignore: cast_nullable_to_non_nullable
+                as Set<String>?,
+        relativePath: null == relativePath
+            ? _self.relativePath
+            : relativePath // ignore: cast_nullable_to_non_nullable
+                as String,
+        isReadable: null == isReadable
+            ? _self.isReadable
+            : isReadable // ignore: cast_nullable_to_non_nullable
+                as bool,
+        isWriteable: null == isWriteable
+            ? _self.isWriteable
+            : isWriteable // ignore: cast_nullable_to_non_nullable
+                as bool,
+        constantValue: freezed == constantValue
+            ? _self.constantValue
+            : constantValue // ignore: cast_nullable_to_non_nullable
+                as String?,
+      ),
+    );
   }
 }
 
 /// @nodoc
 
 class _FieldDeclaration extends FieldDeclaration implements Declaration {
-  const _FieldDeclaration(
-      {required this.typeName,
-      required this.typeFullLibraryName,
-      required this.name,
-      required this.isDeprecated,
-      required this.isStatic,
-      required this.isConst,
-      required this.isExperimental,
-      final Set<String>? entryPoints,
-      required this.relativePath,
-      required this.isReadable,
-      required this.isWriteable,
-      this.constantValue})
-      : _entryPoints = entryPoints,
+  const _FieldDeclaration({
+    required this.typeName,
+    required this.typeFullLibraryName,
+    required this.name,
+    required this.isDeprecated,
+    required this.isStatic,
+    required this.isConst,
+    this.isEnumValue = false,
+    required this.isExperimental,
+    final Set<String>? entryPoints,
+    required this.relativePath,
+    required this.isReadable,
+    required this.isWriteable,
+    this.constantValue,
+  })  : _entryPoints = entryPoints,
         super._();
 
   /// type of this field
@@ -479,6 +273,11 @@ class _FieldDeclaration extends FieldDeclaration implements Declaration {
   /// whether this field is a constant
   @override
   final bool isConst;
+
+  /// whether this field is a value of an enum
+  @override
+  @JsonKey()
+  final bool isEnumValue;
 
   /// whether this field is experimental
   @override
@@ -536,10 +335,14 @@ class _FieldDeclaration extends FieldDeclaration implements Declaration {
             (identical(other.isStatic, isStatic) ||
                 other.isStatic == isStatic) &&
             (identical(other.isConst, isConst) || other.isConst == isConst) &&
+            (identical(other.isEnumValue, isEnumValue) ||
+                other.isEnumValue == isEnumValue) &&
             (identical(other.isExperimental, isExperimental) ||
                 other.isExperimental == isExperimental) &&
-            const DeepCollectionEquality()
-                .equals(other._entryPoints, _entryPoints) &&
+            const DeepCollectionEquality().equals(
+              other._entryPoints,
+              _entryPoints,
+            ) &&
             (identical(other.relativePath, relativePath) ||
                 other.relativePath == relativePath) &&
             (identical(other.isReadable, isReadable) ||
@@ -552,23 +355,25 @@ class _FieldDeclaration extends FieldDeclaration implements Declaration {
 
   @override
   int get hashCode => Object.hash(
-      runtimeType,
-      typeName,
-      typeFullLibraryName,
-      name,
-      isDeprecated,
-      isStatic,
-      isConst,
-      isExperimental,
-      const DeepCollectionEquality().hash(_entryPoints),
-      relativePath,
-      isReadable,
-      isWriteable,
-      constantValue);
+        runtimeType,
+        typeName,
+        typeFullLibraryName,
+        name,
+        isDeprecated,
+        isStatic,
+        isConst,
+        isEnumValue,
+        isExperimental,
+        const DeepCollectionEquality().hash(_entryPoints),
+        relativePath,
+        isReadable,
+        isWriteable,
+        constantValue,
+      );
 
   @override
   String toString() {
-    return 'FieldDeclaration(typeName: $typeName, typeFullLibraryName: $typeFullLibraryName, name: $name, isDeprecated: $isDeprecated, isStatic: $isStatic, isConst: $isConst, isExperimental: $isExperimental, entryPoints: $entryPoints, relativePath: $relativePath, isReadable: $isReadable, isWriteable: $isWriteable, constantValue: $constantValue)';
+    return 'FieldDeclaration(typeName: $typeName, typeFullLibraryName: $typeFullLibraryName, name: $name, isDeprecated: $isDeprecated, isStatic: $isStatic, isConst: $isConst, isEnumValue: $isEnumValue, isExperimental: $isExperimental, entryPoints: $entryPoints, relativePath: $relativePath, isReadable: $isReadable, isWriteable: $isWriteable, constantValue: $constantValue)';
   }
 }
 
@@ -576,23 +381,26 @@ class _FieldDeclaration extends FieldDeclaration implements Declaration {
 abstract mixin class _$FieldDeclarationCopyWith<$Res>
     implements $FieldDeclarationCopyWith<$Res> {
   factory _$FieldDeclarationCopyWith(
-          _FieldDeclaration value, $Res Function(_FieldDeclaration) _then) =
-      __$FieldDeclarationCopyWithImpl;
+    _FieldDeclaration value,
+    $Res Function(_FieldDeclaration) _then,
+  ) = __$FieldDeclarationCopyWithImpl;
   @override
   @useResult
-  $Res call(
-      {String typeName,
-      String? typeFullLibraryName,
-      String name,
-      bool isDeprecated,
-      bool isStatic,
-      bool isConst,
-      bool isExperimental,
-      Set<String>? entryPoints,
-      String relativePath,
-      bool isReadable,
-      bool isWriteable,
-      String? constantValue});
+  $Res call({
+    String typeName,
+    String? typeFullLibraryName,
+    String name,
+    bool isDeprecated,
+    bool isStatic,
+    bool isConst,
+    bool isEnumValue,
+    bool isExperimental,
+    Set<String>? entryPoints,
+    String relativePath,
+    bool isReadable,
+    bool isWriteable,
+    String? constantValue,
+  });
 }
 
 /// @nodoc
@@ -614,6 +422,7 @@ class __$FieldDeclarationCopyWithImpl<$Res>
     Object? isDeprecated = null,
     Object? isStatic = null,
     Object? isConst = null,
+    Object? isEnumValue = null,
     Object? isExperimental = null,
     Object? entryPoints = freezed,
     Object? relativePath = null,
@@ -621,56 +430,62 @@ class __$FieldDeclarationCopyWithImpl<$Res>
     Object? isWriteable = null,
     Object? constantValue = freezed,
   }) {
-    return _then(_FieldDeclaration(
-      typeName: null == typeName
-          ? _self.typeName
-          : typeName // ignore: cast_nullable_to_non_nullable
-              as String,
-      typeFullLibraryName: freezed == typeFullLibraryName
-          ? _self.typeFullLibraryName
-          : typeFullLibraryName // ignore: cast_nullable_to_non_nullable
-              as String?,
-      name: null == name
-          ? _self.name
-          : name // ignore: cast_nullable_to_non_nullable
-              as String,
-      isDeprecated: null == isDeprecated
-          ? _self.isDeprecated
-          : isDeprecated // ignore: cast_nullable_to_non_nullable
-              as bool,
-      isStatic: null == isStatic
-          ? _self.isStatic
-          : isStatic // ignore: cast_nullable_to_non_nullable
-              as bool,
-      isConst: null == isConst
-          ? _self.isConst
-          : isConst // ignore: cast_nullable_to_non_nullable
-              as bool,
-      isExperimental: null == isExperimental
-          ? _self.isExperimental
-          : isExperimental // ignore: cast_nullable_to_non_nullable
-              as bool,
-      entryPoints: freezed == entryPoints
-          ? _self._entryPoints
-          : entryPoints // ignore: cast_nullable_to_non_nullable
-              as Set<String>?,
-      relativePath: null == relativePath
-          ? _self.relativePath
-          : relativePath // ignore: cast_nullable_to_non_nullable
-              as String,
-      isReadable: null == isReadable
-          ? _self.isReadable
-          : isReadable // ignore: cast_nullable_to_non_nullable
-              as bool,
-      isWriteable: null == isWriteable
-          ? _self.isWriteable
-          : isWriteable // ignore: cast_nullable_to_non_nullable
-              as bool,
-      constantValue: freezed == constantValue
-          ? _self.constantValue
-          : constantValue // ignore: cast_nullable_to_non_nullable
-              as String?,
-    ));
+    return _then(
+      _FieldDeclaration(
+        typeName: null == typeName
+            ? _self.typeName
+            : typeName // ignore: cast_nullable_to_non_nullable
+                as String,
+        typeFullLibraryName: freezed == typeFullLibraryName
+            ? _self.typeFullLibraryName
+            : typeFullLibraryName // ignore: cast_nullable_to_non_nullable
+                as String?,
+        name: null == name
+            ? _self.name
+            : name // ignore: cast_nullable_to_non_nullable
+                as String,
+        isDeprecated: null == isDeprecated
+            ? _self.isDeprecated
+            : isDeprecated // ignore: cast_nullable_to_non_nullable
+                as bool,
+        isStatic: null == isStatic
+            ? _self.isStatic
+            : isStatic // ignore: cast_nullable_to_non_nullable
+                as bool,
+        isConst: null == isConst
+            ? _self.isConst
+            : isConst // ignore: cast_nullable_to_non_nullable
+                as bool,
+        isEnumValue: null == isEnumValue
+            ? _self.isEnumValue
+            : isEnumValue // ignore: cast_nullable_to_non_nullable
+                as bool,
+        isExperimental: null == isExperimental
+            ? _self.isExperimental
+            : isExperimental // ignore: cast_nullable_to_non_nullable
+                as bool,
+        entryPoints: freezed == entryPoints
+            ? _self._entryPoints
+            : entryPoints // ignore: cast_nullable_to_non_nullable
+                as Set<String>?,
+        relativePath: null == relativePath
+            ? _self.relativePath
+            : relativePath // ignore: cast_nullable_to_non_nullable
+                as String,
+        isReadable: null == isReadable
+            ? _self.isReadable
+            : isReadable // ignore: cast_nullable_to_non_nullable
+                as bool,
+        isWriteable: null == isWriteable
+            ? _self.isWriteable
+            : isWriteable // ignore: cast_nullable_to_non_nullable
+                as bool,
+        constantValue: freezed == constantValue
+            ? _self.constantValue
+            : constantValue // ignore: cast_nullable_to_non_nullable
+                as String?,
+      ),
+    );
   }
 }
 

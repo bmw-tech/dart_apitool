@@ -55,7 +55,7 @@ abstract class VersionCheck {
     bool containsBreakingChanges = diffResult.apiChanges.any(
       (change) => change.isBreaking,
     );
-    bool onlyPatchChanges = diffResult.apiChanges.any(
+    bool onlyPatchChanges = diffResult.apiChanges.every(
       (change) => !change.type.requiresMinorBump,
     );
 
