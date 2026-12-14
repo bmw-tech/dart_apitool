@@ -16,11 +16,12 @@ const _memberListKeys = ['constructors', 'methods'];
 
 /// Removes `@internal` declarations and members from [summary].
 ///
-/// Members annotated with `@internal` are removed from declarations that are
-/// not `@internal` themselves. Declarations that are `@internal` (directly or
-/// via an `@internal` library) or non-public are kept only as long as the
-/// remaining API still refers to them, e.g. an `@internal` class returned by a
-/// public function.
+/// Members annotated with `@internal` are removed from declarations (except
+/// constructors and synthetic enum `values` getters on `@internal` types, where
+/// `api_summary` copies the type's `@internal` facet onto synthetic members).
+/// Declarations that are `@internal` (directly or via an `@internal` library)
+/// or non-public are kept only as long as the remaining API still refers to
+/// them, e.g. an `@internal` class returned by a public function.
 @visibleForTesting
 api_summary.ApiSummary filterInternalDeclarations(
   api_summary.ApiSummary summary, {
@@ -53,15 +54,20 @@ api_summary.ApiSummary filterInternalDeclarations(
           continue;
         }
         final declarationIsInternal = _hasInternalFacet(declaration);
-        if (!declarationIsInternal) {
-          for (final memberKey in _memberListKeys) {
-            final members = _jsonList(declaration[memberKey]);
-            if (members.any(_hasInternalFacet)) {
-              removedMembers = true;
-              declaration[memberKey] = members
-                  .where((member) => !_hasInternalFacet(member))
-                  .toList();
-            }
+        for (final memberKey in _memberListKeys) {
+          if (declarationIsInternal && memberKey == 'constructors') {
+            continue;
+          }
+          final members = _jsonList(declaration[memberKey]);
+          final keepEnumValues = declarationIsInternal && key == 'enums';
+          bool shouldRemove(Map<String, dynamic> member) =>
+              _hasInternalFacet(member) &&
+              !(keepEnumValues && _isSyntheticEnumValues(member));
+          if (members.any(shouldRemove)) {
+            removedMembers = true;
+            declaration[memberKey] = members
+                .where((member) => !shouldRemove(member))
+                .toList();
           }
         }
         if (libraryIsInternal ||
@@ -130,6 +136,11 @@ api_summary.ApiSummary filterInternalDeclarations(
 
 List<Map<String, dynamic>> _jsonList(Object? value) =>
     (value as List?)?.cast<Map<String, dynamic>>() ?? const [];
+
+bool _isSyntheticEnumValues(Map<String, dynamic> member) =>
+    member['name'] == 'values' &&
+    member['kind'] == api_summary.ApiExecutableKind.getter.name &&
+    member['isStatic'] == true;
 
 bool _hasInternalFacet(Map<String, dynamic> node) =>
     _jsonList(node['facets']).any(

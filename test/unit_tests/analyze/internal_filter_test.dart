@@ -22,16 +22,19 @@ void main() {
     api_summary.ApiDeclarationStatus status =
         api_summary.ApiDeclarationStatus.public,
     bool isInternal = false,
+    api_summary.ApiType? supertype,
+    List<api_summary.ApiExecutable> constructors = const [],
     List<api_summary.ApiExecutable> methods = const [],
   }) => api_summary.ApiClass(
     name: name,
     locationUri: locationUri,
     status: status,
     typeParameters: const {},
+    supertype: supertype,
     interfaces: const [],
     mixins: const [],
     modifiers: const [],
-    constructors: const [],
+    constructors: constructors,
     methods: methods,
     facets: [
       if (isInternal)
@@ -44,6 +47,7 @@ void main() {
     required api_summary.ApiType returnType,
     api_summary.ApiExecutableKind kind = api_summary.ApiExecutableKind.function,
     String? locationUri,
+    bool isStatic = false,
     bool isInternal = false,
   }) => api_summary.ApiExecutable(
     name: name,
@@ -52,7 +56,7 @@ void main() {
     typeParameters: const {},
     returnType: returnType,
     parameters: const [],
-    isStatic: false,
+    isStatic: isStatic,
     facets: [
       if (isInternal)
         api_summary.MetaContractFacet([api_summary.MetaContract.internal]),
@@ -340,5 +344,167 @@ void main() {
         'visible',
       ]);
     });
+
+    test('strips @internal methods on referenced @internal classes without '
+        'dropping their constructors or leaking method-only types', () {
+      final summary = api_summary.ApiSummary(
+        name: 'my_pkg',
+        libraries: [
+          api_summary.ApiLibrary(
+            uri: 'package:my_pkg/my_pkg.dart',
+            isPublicEntryPoint: true,
+            classes: [
+              makeClass(
+                'InternalBase',
+                locationUri: 'package:my_pkg/src/base.dart',
+                isInternal: true,
+                constructors: [
+                  makeExecutable(
+                    'new',
+                    kind: api_summary.ApiExecutableKind.constructor,
+                    returnType: api_summary.ApiInterfaceType(
+                      name: 'InternalBase',
+                      libraryUri: 'package:my_pkg/src/base.dart',
+                      typeArguments: const [],
+                      isNullable: false,
+                    ),
+                    // Synthetic default constructors inherit @internal from
+                    // the enclosing class in api_summary.
+                    isInternal: true,
+                  ),
+                ],
+                methods: [
+                  makeExecutable(
+                    'visible',
+                    kind: api_summary.ApiExecutableKind.method,
+                    returnType: const api_summary.ApiVoidType(),
+                  ),
+                  makeExecutable(
+                    'internalHook',
+                    kind: api_summary.ApiExecutableKind.method,
+                    returnType: api_summary.ApiInterfaceType(
+                      name: 'OnlyViaInternalMethod',
+                      libraryUri: 'package:my_pkg/src/base.dart',
+                      typeArguments: const [],
+                      isNullable: false,
+                    ),
+                    isInternal: true,
+                  ),
+                ],
+              ),
+              makeClass(
+                'OnlyViaInternalMethod',
+                locationUri: 'package:my_pkg/src/base.dart',
+                isInternal: true,
+              ),
+              makeClass(
+                'PublicSub',
+                locationUri: 'package:my_pkg/my_pkg.dart',
+                supertype: api_summary.ApiInterfaceType(
+                  name: 'InternalBase',
+                  libraryUri: 'package:my_pkg/src/base.dart',
+                  typeArguments: const [],
+                  isNullable: false,
+                ),
+              ),
+            ],
+            enums: const [],
+            mixins: const [],
+            extensions: const [],
+            extensionTypes: const [],
+            functions: const [],
+            typeAliases: const [],
+          ),
+        ],
+      );
+
+      final filtered = filterInternalDeclarations(
+        summary,
+        packageName: 'my_pkg',
+        packagePath: packagePath,
+      );
+      final classes = filtered.libraries.single.classes;
+      expect(
+        classes.map((c) => c.name),
+        unorderedEquals(['InternalBase', 'PublicSub']),
+      );
+      final base = classes.singleWhere((c) => c.name == 'InternalBase');
+      expect(base.constructors.map((c) => c.name), ['new']);
+      expect(base.methods.map((m) => m.name), ['visible']);
+    });
+
+    test(
+      'preserves synthetic values getter on referenced @internal enums while '
+      'stripping explicit @internal methods',
+      () {
+        final enumType = api_summary.ApiInterfaceType(
+          name: 'InternalEnum',
+          libraryUri: 'package:my_pkg/src/enum.dart',
+          typeArguments: const [],
+          isNullable: false,
+        );
+        final summary = api_summary.ApiSummary(
+          name: 'my_pkg',
+          libraries: [
+            api_summary.ApiLibrary(
+              uri: 'package:my_pkg/my_pkg.dart',
+              isPublicEntryPoint: true,
+              classes: const [],
+              enums: [
+                makeClass(
+                  'InternalEnum',
+                  locationUri: 'package:my_pkg/src/enum.dart',
+                  isInternal: true,
+                  methods: [
+                    makeExecutable(
+                      'values',
+                      kind: api_summary.ApiExecutableKind.getter,
+                      returnType: api_summary.ApiInterfaceType(
+                        name: 'List',
+                        libraryUri: 'dart:core',
+                        typeArguments: [enumType],
+                        isNullable: false,
+                      ),
+                      isStatic: true,
+                      // Synthetic enum values getter inherits @internal from
+                      // the enclosing enum in api_summary.
+                      isInternal: true,
+                    ),
+                    makeExecutable(
+                      'a',
+                      kind: api_summary.ApiExecutableKind.getter,
+                      returnType: enumType,
+                      isStatic: true,
+                    ),
+                    makeExecutable(
+                      'secret',
+                      kind: api_summary.ApiExecutableKind.method,
+                      returnType: const api_summary.ApiVoidType(),
+                      isInternal: true,
+                    ),
+                  ],
+                ),
+              ],
+              mixins: const [],
+              extensions: const [],
+              extensionTypes: const [],
+              functions: [makeExecutable('getEnum', returnType: enumType)],
+              typeAliases: const [],
+            ),
+          ],
+        );
+
+        final filtered = filterInternalDeclarations(
+          summary,
+          packageName: 'my_pkg',
+          packagePath: packagePath,
+        );
+        final keptEnum = filtered.libraries.single.enums.single;
+        expect(
+          keptEnum.methods.map((m) => m.name),
+          unorderedEquals(['values', 'a']),
+        );
+      },
+    );
   });
 }
