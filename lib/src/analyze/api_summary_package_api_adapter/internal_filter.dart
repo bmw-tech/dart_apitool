@@ -17,29 +17,43 @@ const _memberListKeys = ['constructors', 'methods'];
 /// Removes `@internal` declarations and members from [summary].
 ///
 /// Members annotated with `@internal` are removed from declarations that are
-/// not internal themselves. Declarations that are `@internal` or non-public
-/// are kept only as long as the remaining API still refers to them, e.g. an
-/// `@internal` class returned by a public function.
-api_summary.ApiSummary _withoutInternalDeclarations(
-  api_summary.ApiSummary summary,
-) {
+/// not `@internal` themselves. Declarations that are `@internal` (directly or
+/// via an `@internal` library) or non-public are kept only as long as the
+/// remaining API still refers to them, e.g. an `@internal` class returned by a
+/// public function.
+@visibleForTesting
+api_summary.ApiSummary filterInternalDeclarations(
+  api_summary.ApiSummary summary, {
+  required String packageName,
+  required String packagePath,
+}) {
   final json = summary.toJson();
   final libraries = (json['libraries'] as List).cast<Map<String, dynamic>>();
+  final normalizedLibPath = path.normalize(path.absolute(packagePath, 'lib'));
+
+  String normalizeUri(String uri) => _canonicalLibraryUri(
+    uri,
+    packageName: packageName,
+    normalizedLibPath: normalizedLibPath,
+  );
 
   var removedMembers = false;
-  // Declarations that may only be part of the API if they are referenced.
+  var hasCandidates = false;
+  // Named declarations that may only be part of the API if they are referenced.
   final candidates = <(String, String), Map<String, dynamic>>{};
   final roots = <Map<String, dynamic>>[];
+
   for (final library in libraries) {
     final libraryUri = library['uri'] as String;
+    final libraryIsInternal = _hasInternalFacet(library);
     for (final key in _declarationListKeys) {
       for (final declaration in _jsonList(library[key])) {
         final status = declaration['status'];
         if (status == api_summary.ApiDeclarationStatus.referenced.name) {
           continue;
         }
-        final isInternal = _hasInternalFacet(declaration);
-        if (!isInternal) {
+        final declarationIsInternal = _hasInternalFacet(declaration);
+        if (!declarationIsInternal) {
           for (final memberKey in _memberListKeys) {
             final members = _jsonList(declaration[memberKey]);
             if (members.any(_hasInternalFacet)) {
@@ -50,23 +64,32 @@ api_summary.ApiSummary _withoutInternalDeclarations(
             }
           }
         }
-        if (isInternal ||
+        if (libraryIsInternal ||
+            declarationIsInternal ||
             status == api_summary.ApiDeclarationStatus.nonPublic.name) {
-          candidates[_declarationId(declaration, libraryUri)] = declaration;
+          hasCandidates = true;
+          final name = declaration['name'] as String;
+          if (name.isNotEmpty) {
+            candidates[_declarationId(declaration, libraryUri, normalizeUri)] =
+                declaration;
+          }
         } else {
           roots.add(declaration);
         }
       }
     }
   }
-  if (candidates.isEmpty && !removedMembers) {
+  if (!hasCandidates && !removedMembers) {
     return summary;
   }
 
   final kept = <(String, String)>{};
   final pending = [...roots];
   while (pending.isNotEmpty) {
-    for (final reference in _referencedDeclarations(pending.removeLast())) {
+    for (final reference in _referencedDeclarations(
+      pending.removeLast(),
+      normalizeUri,
+    )) {
       final candidate = candidates[reference];
       if (candidate != null && kept.add(reference)) {
         pending.add(candidate);
@@ -76,12 +99,29 @@ api_summary.ApiSummary _withoutInternalDeclarations(
 
   for (final library in libraries) {
     final libraryUri = library['uri'] as String;
+    final libraryIsInternal = _hasInternalFacet(library);
     for (final key in _declarationListKeys) {
       final declarations = _jsonList(library[key]);
       if (declarations.isEmpty) continue;
       library[key] = declarations.where((declaration) {
-        final id = _declarationId(declaration, libraryUri);
-        return !candidates.containsKey(id) || kept.contains(id);
+        final status = declaration['status'];
+        if (status == api_summary.ApiDeclarationStatus.referenced.name) {
+          return true;
+        }
+        final isCandidate =
+            libraryIsInternal ||
+            _hasInternalFacet(declaration) ||
+            status == api_summary.ApiDeclarationStatus.nonPublic.name;
+        if (!isCandidate) {
+          return true;
+        }
+        final name = declaration['name'] as String;
+        if (name.isEmpty) {
+          return false;
+        }
+        return kept.contains(
+          _declarationId(declaration, libraryUri, normalizeUri),
+        );
       }).toList();
     }
   }
@@ -91,8 +131,8 @@ api_summary.ApiSummary _withoutInternalDeclarations(
 List<Map<String, dynamic>> _jsonList(Object? value) =>
     (value as List?)?.cast<Map<String, dynamic>>() ?? const [];
 
-bool _hasInternalFacet(Map<String, dynamic> declaration) =>
-    _jsonList(declaration['facets']).any(
+bool _hasInternalFacet(Map<String, dynamic> node) =>
+    _jsonList(node['facets']).any(
       (facet) =>
           (facet['contracts'] as List?)?.contains(
             api_summary.MetaContract.internal.name,
@@ -103,26 +143,61 @@ bool _hasInternalFacet(Map<String, dynamic> declaration) =>
 (String, String) _declarationId(
   Map<String, dynamic> declaration,
   String libraryUri,
+  String Function(String) normalizeUri,
 ) => (
   declaration['name'] as String,
-  declaration['locationUri'] as String? ?? libraryUri,
+  normalizeUri(declaration['locationUri'] as String? ?? libraryUri),
 );
 
+/// Normalizes [libraryUri] so equivalent `file:` and `package:` URIs match.
+String _canonicalLibraryUri(
+  String libraryUri, {
+  required String packageName,
+  required String normalizedLibPath,
+}) {
+  final uri = Uri.tryParse(libraryUri);
+  if (uri == null) {
+    return libraryUri;
+  }
+  if (uri.isScheme('file')) {
+    final filePath = path.normalize(uri.toFilePath());
+    if (path.isWithin(normalizedLibPath, filePath)) {
+      final relativePath = path.relative(filePath, from: normalizedLibPath);
+      return Uri(
+        scheme: 'package',
+        pathSegments: [packageName, ...path.split(relativePath)],
+      ).toString();
+    }
+    return Uri.file(filePath).toString();
+  }
+  if (uri.isScheme('package')) {
+    return uri.normalizePath().toString();
+  }
+  return libraryUri;
+}
+
 /// The declarations the types in [node] refer to, by name and library.
-Iterable<(String, String)> _referencedDeclarations(Object? node) sync* {
+Iterable<(String, String)> _referencedDeclarations(
+  Object? node,
+  String Function(String) normalizeUri,
+) sync* {
   switch (node) {
-    case {'name': final String name, 'libraryUri': final String libraryUri}:
-      yield (name, libraryUri);
+    case {
+      'kind': 'interface',
+      'name': final String name,
+      'libraryUri': final String libraryUri,
+    }:
+      yield (name, normalizeUri(libraryUri));
       for (final value in (node as Map).values) {
-        yield* _referencedDeclarations(value);
+        yield* _referencedDeclarations(value, normalizeUri);
       }
     case Map():
       for (final value in node.values) {
-        yield* _referencedDeclarations(value);
+        yield* _referencedDeclarations(value, normalizeUri);
       }
     case List():
       for (final value in node) {
-        yield* _referencedDeclarations(value);
+        yield* _referencedDeclarations(value, normalizeUri);
       }
   }
 }
