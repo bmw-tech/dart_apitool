@@ -33,7 +33,8 @@ void main() {
             (element) =>
                 element.changeDescription.contains('dependency') &&
                 element.changeDescription.contains('rxdart') &&
-                element.type == ApiChangeType.addCompatibleMinor,
+                // not part of the public API => internal change
+                element.type == ApiChangeType.addCompatiblePatch,
           ),
           isTrue,
         );
@@ -44,7 +45,8 @@ void main() {
                 element.changeDescription.contains('protobuf') &&
                 element.changeDescription.contains('^0.10.5') &&
                 element.changeDescription.contains('^0.13.12') &&
-                element.type == ApiChangeType.changeCompatibleMinor,
+                // protobuf types are part of the public API
+                element.type == ApiChangeType.changeBreaking,
           ),
           isTrue,
         );

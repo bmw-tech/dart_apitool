@@ -35,6 +35,25 @@ enum ApiChangeCode {
   /// supertype changed
   ci12._('CI12', 'supertype changed'),
 
+  /// class modifiers (`base`, `interface`, `final`, `mixin`) or the kind of
+  /// declaration changed
+  ci13._('CI13', 'class modifiers changed'),
+
+  /// abstract modifier changed
+  ci14._('CI14', 'abstract modifier changed'),
+
+  /// public subtypes of a sealed declaration changed
+  ci15._('CI15', 'sealed subtypes changed'),
+
+  /// superclass constraint (`on` clause) of a mixin added
+  ci16._('CI16', 'mixin superclass constraint added'),
+
+  /// extended type (`on` clause) of an extension changed
+  ci17._('CI17', 'extended type changed'),
+
+  /// bound of a type parameter changed
+  ci18._('CI18', 'type parameter bound changed'),
+
   /// executable parameters removed
   ce01._('CE01', 'executable parameters removed'),
 
@@ -87,6 +106,9 @@ enum ApiChangeCode {
   /// executable parameter default value changed
   ce17._('CE17', 'executable parameter default value changed'),
 
+  /// const modifier of a constructor changed
+  ce18._('CE18', 'constructor const modifier changed'),
+
   /// new entry point
   cp01._('CP01', 'new entry point'),
 
@@ -122,6 +144,24 @@ enum ApiChangeCode {
 
   /// field const modifier changed
   cf10._('CF10', 'field const modifier changed'),
+
+  /// type alias removed
+  ct01._('CT01', 'type alias removed'),
+
+  /// type alias added
+  ct02._('CT02', 'type alias added'),
+
+  /// aliased type of a type alias changed
+  ct03._('CT03', 'aliased type changed'),
+
+  /// type alias replaced by an interface or vice versa
+  ct04._('CT04', 'type alias replaced by interface or vice versa'),
+
+  /// type alias deprecated status changed
+  ct05._('CT05', 'type alias deprecated status changed'),
+
+  /// type alias experimental status changed
+  ct06._('CT06', 'type alias experimental status changed'),
 
   /// iOS platform added
   cpi01._('CPI01', 'iOS platform added'),

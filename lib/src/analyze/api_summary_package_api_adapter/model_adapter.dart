@@ -62,10 +62,13 @@ final class _ApiSummaryModelAdapter {
     }
 
     for (final library in summary.libraries) {
-      for (final declaration in [
-        ...library.classes,
-        ...library.enums,
-        ...library.mixins,
+      for (final (declaration, kind) in [
+        for (final declaration in library.classes)
+          (declaration, InterfaceKind.classDeclaration),
+        for (final declaration in library.enums)
+          (declaration, InterfaceKind.enumDeclaration),
+        for (final declaration in library.mixins)
+          (declaration, InterfaceKind.mixinDeclaration),
       ]) {
         final declarationLibraryUri = _declarationLibraryUri(
           declaration,
@@ -78,6 +81,7 @@ final class _ApiSummaryModelAdapter {
         );
         final draft = _adaptClassLikeDeclaration(
           declaration: declaration,
+          kind: kind,
           relativePath: relativePath,
           libraryUri: declarationLibraryUri,
           entryPoints: _entryPointsForDeclaration(
@@ -212,6 +216,13 @@ final class _ApiSummaryModelAdapter {
         final typeAlias = TypeAliasDeclaration(
           name: declaration.name,
           aliasedTypeName: _renderType(declaration.aliasedType),
+          aliasedTypeFullLibraryName: _libraryUriFromType(
+            declaration.aliasedType,
+          ),
+          isFunctionTypeAlias:
+              declaration.aliasedType is api_summary.ApiFunctionType,
+          typeParameterNames: _typeParameterNames(declaration.typeParameters),
+          typeParameterBounds: _typeParameterBounds(declaration.typeParameters),
           isDeprecated: declaration.isDeprecated,
           isExperimental: declaration.isExperimental,
           entryPoints: _entryPointsForDeclaration(
@@ -629,6 +640,7 @@ final class _ApiSummaryModelAdapter {
 
   _InterfaceDraft _adaptClassLikeDeclaration({
     required api_summary.ApiClass declaration,
+    required InterfaceKind kind,
     required String relativePath,
     required String libraryUri,
     required Set<String> entryPoints,
@@ -660,6 +672,7 @@ final class _ApiSummaryModelAdapter {
           .toSet(),
     );
 
+    final modifiers = declaration.modifiers;
     return _InterfaceDraft(
       name: declaration.name,
       isDeprecated: declaration.isDeprecated,
@@ -689,6 +702,23 @@ final class _ApiSummaryModelAdapter {
         ...declaration.interfaces,
         ...declaration.superclassConstraints,
       ],
+      traits: _InterfaceTraits(
+        kind: kind,
+        isBase: modifiers.contains(api_summary.ApiClassModifier.isBase),
+        isInterface: modifiers.contains(
+          api_summary.ApiClassModifier.isInterface,
+        ),
+        isFinal: modifiers.contains(api_summary.ApiClassModifier.isFinal),
+        isMixinClass:
+            kind == InterfaceKind.classDeclaration &&
+            modifiers.contains(api_summary.ApiClassModifier.isMixin),
+        sealedSubtypeNames: declaration.immediateSubtypes.toSet(),
+        hasNonPublicSealedSubtypes: declaration.hasNonPublicSubtypes,
+        superclassConstraintNames: declaration.superclassConstraints
+            .map(_renderType)
+            .toSet(),
+        typeParameterBounds: _typeParameterBounds(declaration.typeParameters),
+      ),
     );
   }
 
@@ -732,6 +762,14 @@ final class _ApiSummaryModelAdapter {
       ),
       baseTypes: const [],
       extraHierarchyType: declaration.extendedType,
+      traits: _InterfaceTraits(
+        kind: InterfaceKind.extension,
+        extendedTypeName: _renderType(declaration.extendedType),
+        extendedTypeFullLibraryName: _libraryUriFromType(
+          declaration.extendedType,
+        ),
+        typeParameterBounds: _typeParameterBounds(declaration.typeParameters),
+      ),
     );
   }
 
@@ -783,6 +821,10 @@ final class _ApiSummaryModelAdapter {
       ),
       baseTypes: baseTypes,
       interfaceTypes: declaration.interfaces,
+      traits: _InterfaceTraits(
+        kind: InterfaceKind.extensionType,
+        typeParameterBounds: _typeParameterBounds(declaration.typeParameters),
+      ),
     );
   }
 
@@ -1261,10 +1303,14 @@ final class _ApiSummaryModelAdapter {
           )
           .toList(),
       typeParameterNames: _typeParameterNames(declaration.typeParameters),
+      typeParameterBounds: _typeParameterBounds(declaration.typeParameters),
       type: declaration.kind == api_summary.ApiExecutableKind.constructor
           ? ExecutableType.constructor
           : ExecutableType.method,
       isStatic: declaration.isStatic,
+      isConst:
+          declaration.kind == api_summary.ApiExecutableKind.constructor &&
+          declaration.isConst,
       entryPoints: entryPoints,
       relativePath: relativePath,
     );
@@ -1702,6 +1748,15 @@ final class _ApiSummaryModelAdapter {
     Map<String, api_summary.ApiType?> typeParameters,
   ) {
     return typeParameters.keys.toList();
+  }
+
+  List<TypeIdentifier?> _typeParameterBounds(
+    Map<String, api_summary.ApiType?> typeParameters,
+  ) {
+    return [
+      for (final bound in typeParameters.values)
+        bound == null ? null : _typeIdentifierFromApiType(bound),
+    ];
   }
 
   TypeIdentifier? _typeIdentifierFromApiType(api_summary.ApiType type) {

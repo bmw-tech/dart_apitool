@@ -2,6 +2,7 @@ import 'package:freezed_annotation/freezed_annotation.dart';
 
 import '../utils/utils.dart';
 import 'declaration.dart';
+import 'type_hierarchy.dart';
 
 part 'executable_declaration.freezed.dart';
 
@@ -89,11 +90,19 @@ sealed class ExecutableDeclaration
     /// type parameter names of this executable
     required List<String> typeParameterNames,
 
+    /// bounds of the type parameters (same order as [typeParameterNames],
+    /// `null` for unbounded type parameters).
+    /// Empty if the bounds are not known.
+    @Default(<TypeIdentifier?>[]) List<TypeIdentifier?> typeParameterBounds,
+
     /// type of the executable
     required ExecutableType type,
 
     /// whether the executable is a static method
     required bool isStatic,
+
+    /// whether the executable is a `const` constructor
+    @Default(false) bool isConst,
 
     /// entry points for this executable
     Set<String>? entryPoints,

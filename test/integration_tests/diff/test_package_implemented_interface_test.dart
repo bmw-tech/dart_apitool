@@ -66,9 +66,10 @@ void main() {
         unorderedEquals([
           'Shape: Method "rename" removed (breaking)',
           'Square: Method "rename" removed (breaking)',
-          // only consumers implementing `Database` need to add the method
+          // consumers implementing `Database` or `Executor` need to add the
+          // method
           'Database: Method "query" added (required) (breaking)',
-          'Executor: Method "query" added',
+          'Executor: Method "query" added (required) (breaking)',
         ]),
       );
     });

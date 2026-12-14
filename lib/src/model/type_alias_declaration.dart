@@ -1,6 +1,7 @@
 import 'package:freezed_annotation/freezed_annotation.dart';
 
 import 'declaration.dart';
+import 'type_hierarchy.dart';
 
 part 'type_alias_declaration.freezed.dart';
 
@@ -23,6 +24,20 @@ sealed class TypeAliasDeclaration
 
     /// name of the aliased type
     required String aliasedTypeName,
+
+    /// full library name of the aliased type
+    String? aliasedTypeFullLibraryName,
+
+    /// whether the aliased type is a function type
+    @Default(false) bool isFunctionTypeAlias,
+
+    /// list of type parameter names
+    @Default(<String>[]) List<String> typeParameterNames,
+
+    /// bounds of the type parameters (same order as [typeParameterNames],
+    /// `null` for unbounded type parameters).
+    /// Empty if the bounds are not known.
+    @Default(<TypeIdentifier?>[]) List<TypeIdentifier?> typeParameterBounds,
 
     /// whether this type alias is deprecated
     required bool isDeprecated,

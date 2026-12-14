@@ -96,7 +96,8 @@ void main() {
                 element.changeDescription.contains('quiver') &&
                 element.changeDescription.contains('^2.1.3') &&
                 element.changeDescription.contains('^3.0.0') &&
-                element.type == ApiChangeType.changeCompatibleMinor,
+                // quiver is only used internally
+                element.type == ApiChangeType.changeCompatiblePatch,
           ),
           isTrue,
         );

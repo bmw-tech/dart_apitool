@@ -36,12 +36,15 @@ void main() {
       expect(exitCode, 0);
     }, timeout: integrationTestTimeout);
     test('diffing grpc 3.2.2 to 3.2.3', () async {
+      // 3.2.3 adds members to classes that can be implemented, which requires
+      // a major version according to the Dart SemVer guide
       final exitCode = await runner.run([
         'diff',
         '--old',
         'pub://grpc/3.2.2',
         '--new',
         'pub://grpc/3.2.3',
+        '--no-set-exit-on-version-check-failure',
       ]);
       expect(exitCode, 0);
     }, timeout: integrationTestTimeout);

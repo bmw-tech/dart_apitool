@@ -31,10 +31,17 @@ void main() {
     group('return type narrowing (should be non-breaking)', () {
       late PackageApiDiffResult diffResult;
       setUpAll(() async {
-        diffResult = PackageApiDiffer().diff(
-          oldApi: await packageWithWideReturns.analyzePrepared(),
-          newApi: await packageWithNarrowReturns.analyzePrepared(),
-        );
+        // `ApiClass` can be implemented, so narrowing the return types of its
+        // methods breaks overrides. This group checks the rules for callers.
+        diffResult =
+            PackageApiDiffer(
+              options: const PackageApiDifferOptions(
+                doIgnoreRequiredness: true,
+              ),
+            ).diff(
+              oldApi: await packageWithWideReturns.analyzePrepared(),
+              newApi: await packageWithNarrowReturns.analyzePrepared(),
+            );
       });
 
       test(
@@ -245,7 +252,7 @@ void main() {
         );
       });
 
-      test('detects dynamic to int return type change as non-breaking', () {
+      test('detects dynamic to int return type change as breaking', () {
         final returnTypeChange = diffResult.apiChanges
             .where(
               (ac) =>
@@ -255,9 +262,10 @@ void main() {
             .single;
         expect(
           returnTypeChange.isBreaking,
-          isFalse,
+          isTrue,
           reason:
-              'Narrowing dynamic to int should be non-breaking for return types',
+              'Changing a return type away from dynamic breaks callers relying '
+              'on dynamic member access or implicit downcasts',
         );
       });
 

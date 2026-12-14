@@ -6,6 +6,8 @@ Those are often not clear at the first glance this is why this page tries to exp
 The general rule of thumb: If a change can break a user's code without the user changing something (but using semver) then we have a breaking change.
 Therefore, we only consider changes in the public API of a package (meaning: things reachable without including stuff from the src directory).
 
+The rules follow the official [Dart semantic versioning guide](https://dart.dev/tools/pub/semver-rules). Most importantly, a change has to be safe for *all* the ways external code can use a declaration: calling it, but also implementing, extending or mixing in the type that declares it. Dart 3 class modifiers (`base`, `interface`, `final`, `sealed`, `mixin class`) restrict those ways and are taken into account (see [Overridable members](#overridable-members)).
+
 ## Interfaces
 
 Dart-apitool treats classes, interfaces (abstract classes), enums, mixins, and extension classes as interfaces.
@@ -75,12 +77,88 @@ If the flag got removed then this change is non-breaking. Adding an experimental
 
 > The sealed status of an interface is changed
 
-If the flag got removed then this change is non-breaking. Adding a sealed flag is considered a breaking change.
+Adding `sealed` is a breaking change. Removing `sealed` is breaking as well, because users may rely on switches over the subtypes being exhaustive. The only exception is a sealed type that already had non-public subtypes: users could never switch over it exhaustively, so removing `sealed` is non-breaking.
 
-###CI12
+### CI12
+
 > Supertype changed
 
 A supertype of an interface changed. dart_apitool tries to differentiate "change" from "remove" (CI05) and "add" (CI04) where possible.
+
+### CI13
+
+> Class modifiers / kind changed
+
+The kind of the declaration (class, mixin, enum, extension, extension type) or its Dart 3 class modifiers (`base`, `interface`, `final`, `mixin class`) changed.
+Changing the kind is always breaking. A modifier change is breaking if it takes away a capability users had (implementing, extending or mixing in the type, e.g. adding `final`, `base` or `interface` or dropping `mixin`). A change that only adds capabilities is non-breaking (minor).
+
+### CI14
+
+> Abstract modifier changed
+
+Making a class `abstract` is breaking if it still declares a public constructor (users could call a generative constructor). Removing `abstract` is non-breaking (minor).
+
+### CI15
+
+> Sealed subtypes changed
+
+Adding a public subtype to a `sealed` type breaks exhaustive switches and is therefore breaking. This is not the case if the sealed type already had non-public subtypes (users could not switch exhaustively anyway). Removing a subtype is reported as non-breaking here (the removal itself is reported as CI01).
+
+### CI16
+
+> Mixin superclass constraint added
+
+Adding a superclass constraint (`on` clause) to a mixin is breaking, as existing applications of the mixin might no longer satisfy it.
+
+### CI17
+
+> Extended type changed
+
+The `on` type of an extension changed. Widening it (e.g. `int` → `num`) is non-breaking (minor). Narrowing it or changing it to an unrelated type is breaking.
+
+### CI18
+
+> Type parameter bound changed
+
+Adding or tightening a bound of a type parameter is breaking. Loosening or removing a bound is non-breaking (minor), unless the type parameter belongs to an overridable member: then any bound change is breaking because existing overrides no longer match.
+
+## Type aliases
+
+### CT01
+
+> Type alias removed
+
+This is a breaking change.
+
+### CT02
+
+> Type alias added
+
+This is a non-breaking change.
+
+### CT03
+
+> Aliased type changed
+
+Changing the type a `typedef` refers to is a breaking change.
+
+### CT04
+
+> Type alias replaced by interface (or vice versa)
+
+Replacing a class with a `typedef` pointing to another class (and the other way around, replacing a `typedef` to a private class by a class with that name) is non-breaking if the resulting type keeps the API. dart_apitool compares the APIs of both types and reports differences as usual. Replacing a function type alias by a class (or vice versa) is breaking.
+
+### CT05
+
+> Type alias deprecated status changed
+
+This is a non-breaking change.
+
+### CT06
+
+> Type alias experimental status changed
+
+If the flag got removed then this change is non-breaking. Adding an experimental flag is considered a breaking change.
 
 ## Executables
 Executables are constructors, methods, and functions. They are all treated the same way.
@@ -95,7 +173,8 @@ Removing a parameter of an executable is always a breaking change as a library u
 
 > Executable parameter(s) are added
 
-Here it depends. If the parameter is an optional one then we have a non-breaking change. If it is a required parameter then this change is breaking.
+Adding a required parameter is always breaking.
+Adding an optional parameter is non-breaking, unless the executable is an overridable member (see [Overridable members](#overridable-members)): existing overrides don't have the new parameter and stop compiling, so the change is breaking.
 
 ### CE03
 
@@ -114,7 +193,7 @@ That's a tricky one. Dart-apitool tries to match the old and the new parameters 
 
 > Executable parameter requiredness is changed
 
-If a parameter is made optional then this is a non-breaking change. If it is made required then this is a breaking change.
+Making a parameter required is a breaking change. Making a parameter optional is non-breaking, unless the executable is an overridable member (overrides would have to change their signature).
 
 ### CE06
 
@@ -134,12 +213,15 @@ This is a breaking change.
 
 This change is considered breaking if the new type of the parameter is narrower than or completely unrelated to the old type.
 If the new type is wider (like making it nullable or using a supertype) then the change is non-breaking.
+For overridable members (see [Overridable members](#overridable-members)) any change of the parameter type is breaking, as existing overrides would no longer be valid.
 
 ### CE09
 
 > Executable return type is changed
 
-This is always a breaking change.
+Narrowing the return type (e.g. `num` → `int`, `int?` → `int`, `void` → `T`, `T` → `Never`) is non-breaking (minor) for executables that can't be overridden.
+Widening the return type, changing it to an unrelated type, changing it *to* `void` or changing it *from* `dynamic` to anything else is breaking.
+For overridable members (see [Overridable members](#overridable-members)) any change of the return type is breaking.
 
 ### CE10
 
@@ -151,7 +233,9 @@ This is always a breaking change.
 
 > Executable is added
 
-This is probably a non-breaking change. For exceptions to this see "Required interfaces"
+Adding a static member, a constructor or a top-level function is non-breaking. Adding an instance member is breaking if the declaring type can be implemented by other packages (or extended/mixed in while being abstract), as those implementations no longer satisfy the interface. See [Overridable members](#overridable-members).
+
+Adding a type parameter to a previously non-generic function or non-overridable method is non-breaking (minor) as long as type inference produces the old signature (reported as CI06/CI07).
 
 ### CE12
 
@@ -203,7 +287,8 @@ This is always a breaking change.
 
 > Field added
 
-Adding a field extends the API and therefore is non-breaking (Exception: required interfaces)
+Adding a static or `const` field is non-breaking. Adding an instance field (getter/setter) follows the same rules as adding an instance method (see CE11).
+Adding an enum value is breaking, because switches over the enum are no longer exhaustive.
 
 ### CF03
 
@@ -215,7 +300,8 @@ This is a non-breaking change.
 
 > Field type changed
 
-This is a breaking change.
+For fields that can't be overridden, the type of a read-only field (getter) may be narrowed and the type of a write-only field (setter) may be widened without breaking users. Every other type change is breaking.
+For overridable members (see [Overridable members](#overridable-members)) any type change is breaking.
 
 ### CF05
 
@@ -234,16 +320,16 @@ If the flag got removed then this change is non-breaking. Adding an experimental
 > Field readability changed
 
 The fact that a field can be read changed.
-If it is now readable then this is a non-breaking change.
 If it is not readable anymore then this is a breaking change.
+If it is now readable then this is a non-breaking change, unless the declaring type can be implemented by other packages (implementations would miss the new getter).
 
 ### CF08
 
 > Field writability changed
 
 The fact that a field can be written to, changed.
-If it is now writable then this is a non-breaking change.
 If it is not writable anymore then this is a breaking change.
+If it is now writable then this is a non-breaking change, unless the declaring type can be implemented by other packages (implementations would miss the new setter).
 
 ### CF09
 
@@ -281,7 +367,7 @@ Means a type is no longer accessible through an entry point. This is a breaking 
 
 > A dependency is added
 
-This is a breaking change. This might not be obvious but adding a dependency can lead to a broken build of the user's code. For example, if the user is using a dependency that is not compatible with the new dependency then the user's code will not build.
+Adding a dependency is non-breaking. If the dependency is exposed in the public API of the package, the change requires a minor version bump, otherwise a patch version bump is enough.
 
 ### CD02
 
@@ -293,8 +379,8 @@ This is a non-breaking change. The user's code might rely on that dependency tra
 
 > A dependency version is changed
 
-This depends on the kind of version change. If the change is a patch or minor upgrade (so still in semver range) then the change is non-breaking. If the upgrade is a major upgrade then the change is breaking.
-Changes here only require a patch level version bump.
+If the dependency is exposed in the public API of the package (one of its types appears in the public API) and the new version range doesn't overlap the old one (e.g. a major upgrade), then the change is breaking.
+In all other cases the change is non-breaking and only requires a patch level version bump.
 
 ## Platform
 
@@ -396,9 +482,17 @@ This is a breaking change. (e.g. Dart → Flutter)
 
 > Min SDK version got raised
 
-This is a breaking change.
+Raising the minimum SDK version requires a minor version bump. If the new minimum crosses a major SDK version (e.g. 2.x → 3.x) then the change is breaking.
 
-## Required interfaces
+## Overridable members
 
-Required interfaces are interfaces that are meant to be implemented by the user of the library. Dart-apitool detects those interfaces if they are abstract classes and passed as a parameter to an executable or are used as the type of a setter.
-This means if an interface is required then adding executables or fields to it is a breaking change as it may affect the user's code.
+Following the Dart semantic versioning guide, dart_apitool assumes that every public type that *can* be implemented, extended or mixed in by other packages *is* implemented, extended or mixed in by someone. This has two consequences:
+
+- **Adding instance members** (methods, getters, setters, fields) is breaking for types that can be implemented (classes and mixins without `base`, `final` or `sealed`) and for abstract types that can be extended or mixed in. Adding members to `final` classes, enums, extensions and extension types, and adding concrete members to non-abstract `base` classes is non-breaking. For `sealed` types the rule is derived from their public subtypes.
+- **Changing the signature of overridable instance members** (members of types that can be implemented, extended or mixed in) is breaking in either direction: adding optional parameters, making parameters optional, widening parameter types and narrowing return types all break existing overrides.
+
+Members of `final` classes, enums, extensions and extension types, as well as static members, constructors and top-level functions, are only checked from a caller's point of view.
+
+Because the analysis can't see whether individual members are abstract, adding any member to an abstract `base` class or a `base` mixin is treated as breaking.
+
+The `--ignore-requiredness` option switches back to the caller-only view for all members: it ignores that other packages might implement, extend or mix in types.

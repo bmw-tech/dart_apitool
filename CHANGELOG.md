@@ -1,6 +1,15 @@
 # Changelog
 
 ## Version 0.24.0-dev
+- breaking: align the diff rules with the [Dart semantic versioning guide](https://dart.dev/tools/pub/semver-rules) ([#278](https://github.com/bmw-tech/dart_apitool/issues/278)):
+  - every type that can be implemented, extended or mixed in by other packages is treated as such (Dart 3 class modifiers are respected). Adding instance members to those types and any signature change of their overridable members (including adding optional parameters, widening parameter types and narrowing return types) is breaking.
+  - adding enum values is breaking; removing `sealed` is breaking unless the type had non-public subtypes.
+  - return types: narrowing is minor for non-overridable executables (incl. `void` → `T` and `T` → `Never`), changing to `void` or away from `dynamic` is breaking; read-only fields may narrow their type.
+  - adding a type parameter to a non-overridable function is minor.
+  - raising the minimum SDK version is minor (major if it crosses a major SDK version); `--check-sdk-version` now defaults to `on`.
+  - dependency changes are patch-level unless the dependency is exposed in the public API (adding: minor; incompatible version change: breaking).
+- feat: detect class modifier and kind changes (`CI13`, `CI14`), sealed subtype changes (`CI15`), mixin superclass constraints (`CI16`), extension `on` type changes (`CI17`), type parameter bound changes (`CI18`), `const` constructor changes (`CE18`) and type alias changes (`CT01`-`CT06`), including replacing a class with a compatible `typedef` and vice versa.
+- fix: the version check required only a patch bump if the changes mixed patch- and minor-level changes.
 - breaking: replace the internal analyzer-based API model extraction with the Dart `api_summary` package.
 - breaking: drop legacy `@sealed` metadata handling; Dart language `sealed` remains supported through `api_summary`.
 - breaking: stop encoding import prefixes into declaration names. Duplicate referenced declarations now keep their plain declaration names.
