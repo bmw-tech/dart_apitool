@@ -221,6 +221,7 @@ For overridable members (see [Overridable members](#overridable-members)) any ch
 
 Narrowing the return type (e.g. `num` → `int`, `int?` → `int`, `void` → `T`, `T` → `Never`) is non-breaking (minor) for executables that can't be overridden.
 Widening the return type, changing it to an unrelated type, changing it *to* `void` or changing it *from* `dynamic` to anything else is breaking.
+This only applies to the return type itself: `dynamic` nested in type arguments (e.g. `Map<String, dynamic>` → `Map<String, Object?>`) is treated like `Object?`, so tightening it is non-breaking (minor). Strictly speaking, callers relying on dynamic invocations on the elements might be affected, but such changes are common when cleaning up loosely typed (e.g. JSON) APIs and are deliberately not reported as breaking.
 For overridable members (see [Overridable members](#overridable-members)) any change of the return type is breaking.
 
 ### CE10
