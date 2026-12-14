@@ -214,6 +214,18 @@ environment:
       expectBreaking('ConstPoint', ApiChangeCode.ce18);
       expectNonBreaking('NonConstPoint', ApiChangeCode.ce18);
     });
+
+    test(
+      'changes of private classes that can not be named are non-breaking',
+      () {
+        expectNonBreaking('_HiddenScope', ApiChangeCode.ce18);
+        expectNonBreaking('_HiddenScope', ApiChangeCode.cf02);
+      },
+    );
+
+    test('private classes named by a public type alias are checked', () {
+      expectBreaking('_VisibleScopeImpl', ApiChangeCode.ce18);
+    });
   });
 
   group('generics', () {
@@ -412,6 +424,21 @@ class ConstPoint {
   const ConstPoint();
 }
 
+// private class that is part of the public API but can't be named
+_HiddenScope hiddenScope() => const _HiddenScope();
+
+class _HiddenScope {
+  const _HiddenScope();
+  int get value => 1;
+}
+
+// private class that can be named through a public type alias
+typedef VisibleScope = _VisibleScopeImpl;
+
+class _VisibleScopeImpl {
+  const _VisibleScopeImpl();
+}
+
 class NonConstPoint {
   NonConstPoint();
 }
@@ -602,6 +629,22 @@ int mutableNum = 1;
 
 class ConstPoint {
   ConstPoint();
+}
+
+// private class that is part of the public API but can't be named
+_HiddenScope hiddenScope() => _HiddenScope();
+
+class _HiddenScope {
+  _HiddenScope();
+  int get value => 1;
+  int get extra => 2;
+}
+
+// private class that can be named through a public type alias
+typedef VisibleScope = _VisibleScopeImpl;
+
+class _VisibleScopeImpl {
+  _VisibleScopeImpl();
 }
 
 class NonConstPoint {

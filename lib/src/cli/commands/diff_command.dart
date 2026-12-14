@@ -65,7 +65,7 @@ This affects the exit code of this program.
       help: '''
 Determines if the SDK version should be checked.
 Raising the minimum SDK version requires a minor version bump
-(a major version bump if it crosses a major SDK version).
+(a major version bump if classes can no longer be used as mixins due to Dart 3).
 ''',
       defaultsTo: true,
       negatable: true,

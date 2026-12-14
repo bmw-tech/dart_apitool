@@ -482,7 +482,8 @@ This is a breaking change. (e.g. Dart → Flutter)
 
 > Min SDK version got raised
 
-Raising the minimum SDK version requires a minor version bump. If the new minimum crosses a major SDK version (e.g. 2.x → 3.x) then the change is breaking.
+Raising the minimum SDK version requires a minor version bump.
+Crossing a major SDK version changes the default language version of the package. When moving from Dart 2 to Dart 3, classes can no longer be used as mixins unless they are declared as `mixin class`. If the old version contained classes that could be used as mixins (classes without declared constructors) and the new version doesn't allow mixing them in, the change is breaking. The affected classes are listed in the message.
 
 ## Overridable members
 
@@ -492,6 +493,8 @@ Following the Dart semantic versioning guide, dart_apitool assumes that every pu
 - **Changing the signature of overridable instance members** (members of types that can be implemented, extended or mixed in) is breaking in either direction: adding optional parameters, making parameters optional, widening parameter types and narrowing return types all break existing overrides.
 
 Members of `final` classes, enums, extensions and extension types, as well as static members, constructors and top-level functions, are only checked from a caller's point of view.
+
+Private classes that show up in the public API (e.g. as return types) can't be named, implemented, extended or constructed by other packages, unless a public `typedef` refers to them. Their members are therefore only checked from a caller's point of view and changes to their constructors are non-breaking.
 
 Because the analysis can't see whether individual members are abstract, adding any member to an abstract `base` class or a `base` mixin is treated as breaking.
 

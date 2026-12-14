@@ -6,7 +6,8 @@
   - adding enum values is breaking; removing `sealed` is breaking unless the type had non-public subtypes.
   - return types: narrowing is minor for non-overridable executables (incl. `void` → `T` and `T` → `Never`), changing to `void` or away from `dynamic` is breaking; read-only fields may narrow their type.
   - adding a type parameter to a non-overridable function is minor.
-  - raising the minimum SDK version is minor (major if it crosses a major SDK version); `--check-sdk-version` now defaults to `on`.
+  - raising the minimum SDK version is minor; moving from Dart 2 to Dart 3 is breaking if classes that could be used as mixins can't be mixed in anymore. `--check-sdk-version` now defaults to `on`.
+  - private classes that are not referred to by a public `typedef` can't be named by other packages: their members are only checked from a caller's point of view.
   - dependency changes are patch-level unless the dependency is exposed in the public API (adding: minor; incompatible version change: breaking).
 - feat: detect class modifier and kind changes (`CI13`, `CI14`), sealed subtype changes (`CI15`), mixin superclass constraints (`CI16`), extension `on` type changes (`CI17`), type parameter bound changes (`CI18`), `const` constructor changes (`CE18`) and type alias changes (`CT01`-`CT06`), including replacing a class with a compatible `typedef` and vice versa.
 - fix: the version check required only a patch bump if the changes mixed patch- and minor-level changes.

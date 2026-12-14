@@ -1023,15 +1023,79 @@ void main() {
       expect(change.type, ApiChangeType.changeCompatibleMinor);
     });
 
+    PackageApi withClassA(
+      PackageApi api,
+      InterfaceDeclaration Function(InterfaceDeclaration) change,
+    ) => api.copyWith(
+      interfaceDeclarations: api.interfaceDeclarations.map(change).toList(),
+    );
+
     test(
-      'raising the minimum SDK version to a new major version is breaking',
+      'raising the minimum SDK version to Dart 3 is breaking if classes can no longer be mixed in',
       () {
+        // ClassA has no declared constructors => usable as mixin before Dart 3
         final change = singleChange(
           apiWith(minSdkVersion: '2.19.0'),
           apiWith(minSdkVersion: '3.0.0'),
         );
         expect(change.changeCode, ApiChangeCode.csdk02);
         expect(change.type, ApiChangeType.changeBreaking);
+        expect(change.changeDescription, contains('ClassA'));
+      },
+    );
+
+    test(
+      'raising the minimum SDK version to Dart 3 is minor if classes stay mixable',
+      () {
+        final change = PackageApiDiffer()
+            .diff(
+              oldApi: apiWith(minSdkVersion: '2.19.0'),
+              newApi: withClassA(
+                apiWith(minSdkVersion: '3.0.0'),
+                (classA) => classA.copyWith(isMixinClass: true),
+              ),
+            )
+            .apiChanges
+            .singleWhere((c) => c.changeCode == ApiChangeCode.csdk02);
+        expect(change.changeCode, ApiChangeCode.csdk02);
+        expect(change.type, ApiChangeType.changeCompatibleMinor);
+      },
+    );
+
+    test(
+      'raising the minimum SDK version to Dart 3 is minor if no class was usable as mixin',
+      () {
+        InterfaceDeclaration withConstructorParameter(
+          InterfaceDeclaration classA,
+        ) => classA.copyWith(
+          executableDeclarations: classA.executableDeclarations
+              .map(
+                (constructor) => constructor.copyWith(
+                  parameters: const [
+                    ExecutableParameterDeclaration(
+                      isRequired: true,
+                      isNamed: false,
+                      name: 'value',
+                      isDeprecated: false,
+                      isExperimental: false,
+                      typeName: 'int',
+                      typeFullLibraryName: 'dart:core',
+                      relativePath: '',
+                    ),
+                  ],
+                ),
+              )
+              .toList(),
+        );
+        final change = singleChange(
+          withClassA(
+            apiWith(minSdkVersion: '2.19.0'),
+            withConstructorParameter,
+          ),
+          withClassA(apiWith(minSdkVersion: '3.0.0'), withConstructorParameter),
+        );
+        expect(change.changeCode, ApiChangeCode.csdk02);
+        expect(change.type, ApiChangeType.changeCompatibleMinor);
       },
     );
 

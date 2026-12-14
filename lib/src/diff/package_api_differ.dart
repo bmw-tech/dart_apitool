@@ -52,7 +52,10 @@ class PackageApiDiffer {
     );
 
     try {
-      final memberRules = _calculateMemberRules(oldApi.interfaceDeclarations);
+      final memberRules = _calculateMemberRules(
+        oldApi.interfaceDeclarations,
+        oldApi.typeAliasDeclarations,
+      );
       final swaps = _findTypeAliasInterfaceSwaps(oldApi, newApi);
       final changes = [
         ..._calculateInterfacesDiff(
@@ -137,7 +140,19 @@ class PackageApiDiffer {
   /// use its instance members (see [_MemberRules]).
   Map<InterfaceDeclaration, _MemberRules> _calculateMemberRules(
     List<InterfaceDeclaration> interfaces,
+    List<TypeAliasDeclaration> typeAliases,
   ) {
+    // private declarations can only be referred to by name through a public
+    // type alias. Otherwise external code can neither create, implement,
+    // extend nor mix them in.
+    final aliasedTypeNames = {
+      for (final typeAlias in typeAliases)
+        _baseTypeName(typeAlias.aliasedTypeName),
+    };
+    bool isNameable(InterfaceDeclaration interface) =>
+        !interface.name.startsWith('_') ||
+        aliasedTypeNames.contains(interface.name);
+
     final interfacesByName = <String, List<InterfaceDeclaration>>{};
     for (final interface in interfaces) {
       interfacesByName.putIfAbsent(interface.name, () => []).add(interface);
@@ -170,6 +185,9 @@ class PackageApiDiffer {
       InterfaceDeclaration interface,
       Set<InterfaceDeclaration> visited,
     ) {
+      if (!isNameable(interface)) {
+        return false;
+      }
       if (interface.isSealed) {
         return anySealedSubtype(interface, visited, canMembersBeOverridden);
       }
@@ -182,6 +200,9 @@ class PackageApiDiffer {
       InterfaceDeclaration interface,
       Set<InterfaceDeclaration> visited,
     ) {
+      if (!isNameable(interface)) {
+        return false;
+      }
       if (interface.isSealed) {
         return anySealedSubtype(interface, visited, isAddingMembersBreaking);
       }
@@ -204,18 +225,15 @@ class PackageApiDiffer {
       interfaces.map(
         (interface) => MapEntry(
           interface,
-          options.doIgnoreRequiredness
-              ? _MemberRules.callerOnly
-              : _MemberRules(
-                  isAddingInstanceMembersBreaking: isAddingMembersBreaking(
-                    interface,
-                    {interface},
-                  ),
-                  canInstanceMembersBeOverridden: canMembersBeOverridden(
-                    interface,
-                    {interface},
-                  ),
-                ),
+          _MemberRules(
+            isAddingInstanceMembersBreaking:
+                !options.doIgnoreRequiredness &&
+                isAddingMembersBreaking(interface, {interface}),
+            canInstanceMembersBeOverridden:
+                !options.doIgnoreRequiredness &&
+                canMembersBeOverridden(interface, {interface}),
+            canConstructorsBeCalled: isNameable(interface),
+          ),
         ),
       ),
     );
@@ -937,7 +955,8 @@ class PackageApiDiffer {
               ? 'Constructor became const'
               : 'Const modifier of constructor removed',
           changes,
-          isCompatibleChange: newExecutable.isConst,
+          isCompatibleChange:
+              newExecutable.isConst || !memberRules.canConstructorsBeCalled,
           changeCode: ApiChangeCode.ce18,
           isExperimental: isExperimental,
         );
@@ -2108,27 +2127,86 @@ class PackageApiDiffer {
     if (doCheckSdkVersion) {
       // lowering the version is no problem => check if new version is higher
       if (oldApi.minSdkVersion < newApi.minSdkVersion) {
-        // raising the lower bound is a new feature. Crossing a major version
-        // changes the default language version of the package, which can
-        // change the semantics of its API (e.g. class modifiers in Dart 3).
+        // raising the lower bound is a new feature (minor). Crossing a major
+        // version changes the default language version of the package, which
+        // can change the semantics of its API. For Dart 3 this means that
+        // classes can no longer be used as mixins (unless declared as
+        // `mixin class`).
         final crossesMajorVersion =
             oldApi.minSdkVersion.major < newApi.minSdkVersion.major;
+        final lostMixins = crossesMajorVersion
+            ? _findClassesNoLongerUsableAsMixins(oldApi, newApi)
+            : const <String>[];
+        final isBreaking =
+            lostMixins.isNotEmpty ||
+            (crossesMajorVersion && newApi.minSdkVersion.major > 3);
         result.add(
           ApiChange(
             changeCode: ApiChangeCode.csdk02,
             affectedDeclaration: null,
             contextTrace: [],
-            type: crossesMajorVersion
+            type: isBreaking
                 ? ApiChangeType.changeBreaking
                 : ApiChangeType.changeCompatibleMinor,
             isExperimental: isExperimental,
             changeDescription:
-                'Minimum SDK version changed from ${oldApi.minSdkVersion} to ${newApi.minSdkVersion}${crossesMajorVersion ? ' (new major language version)' : ''}',
+                'Minimum SDK version changed from ${oldApi.minSdkVersion} to ${newApi.minSdkVersion}'
+                '${crossesMajorVersion ? ' (new major language version)' : ''}'
+                '${lostMixins.isNotEmpty ? '. Classes that can no longer be used as mixins: ${lostMixins.join(', ')}' : ''}',
           ),
         );
       }
     }
     return result;
+  }
+
+  /// Before Dart 3 every class without declared constructors (that extends
+  /// `Object`) can be used as a mixin. Returns the names of classes of the old
+  /// API that might have been used as mixins but can't be mixed in in the new
+  /// API (when switching from a pre Dart 3 language version to Dart 3).
+  ///
+  /// The model doesn't contain declared constructors and super classes, so
+  /// classes whose only public constructor looks like the implicit default
+  /// constructor are considered usable as mixins.
+  List<String> _findClassesNoLongerUsableAsMixins(
+    PackageApi oldApi,
+    PackageApi newApi,
+  ) {
+    if (oldApi.minSdkVersion.major >= 3 || newApi.minSdkVersion.major < 3) {
+      return const [];
+    }
+    bool mightBeMixin(InterfaceDeclaration interface) {
+      if (interface.kind != InterfaceKind.classDeclaration ||
+          interface.name.startsWith('_')) {
+        return false;
+      }
+      final constructors = interface.executableDeclarations.where(
+        (executable) => executable.type == ExecutableType.constructor,
+      );
+      return constructors.every(
+        (constructor) =>
+            (constructor.name == 'new' ||
+                constructor.name.isEmpty ||
+                constructor.name == interface.name) &&
+            constructor.parameters.isEmpty &&
+            !constructor.isConst,
+      );
+    }
+
+    final result = <String>{};
+    for (final oldInterface in oldApi.interfaceDeclarations.where(
+      mightBeMixin,
+    )) {
+      final newInterfaces = newApi.interfaceDeclarations.where(
+        (newInterface) => newInterface.name == oldInterface.name,
+      );
+      // removed classes are reported on their own
+      if (newInterfaces.isNotEmpty &&
+          newInterfaces.every((newInterface) => !newInterface.canBeMixedIn)) {
+        result.add(oldInterface.name);
+      }
+    }
+    return result.toList()..sort();
   }
 
   List<ApiChange> _calculatePackageDependenciesDiff(
@@ -2410,15 +2488,21 @@ class _MemberRules {
   /// whether external subtypes can override the instance members
   final bool canInstanceMembersBeOverridden;
 
+  /// whether external code can call the constructors (`false` for private
+  /// declarations that are not referred to by a public type alias)
+  final bool canConstructorsBeCalled;
+
   const _MemberRules({
     required this.isAddingInstanceMembersBreaking,
     required this.canInstanceMembersBeOverridden,
+    required this.canConstructorsBeCalled,
   });
 
   /// rules for members that are only called by external code
   static const callerOnly = _MemberRules(
     isAddingInstanceMembersBreaking: false,
     canInstanceMembersBeOverridden: false,
+    canConstructorsBeCalled: true,
   );
 }
 
