@@ -1,5 +1,6 @@
 import 'package:dart_apitool/src/errors/run_dart_error.dart';
 import 'package:dart_apitool/src/tooling/pub_interaction.dart';
+import 'package:pubspec_parse/pubspec_parse.dart';
 import 'package:test/test.dart';
 
 void main() {
@@ -78,6 +79,37 @@ void main() {
         lessThan(error.message.indexOf('retry failure')),
       );
       expect(error.exitCode, 65);
+    });
+  });
+
+  group('PubInteraction.tempPackagePubspec', () {
+    Pubspec parse({required bool isFlutter}) => Pubspec.parse(
+      PubInteraction.tempPackagePubspec(
+        packageName: 'dio',
+        packagePath: '/packages/dio',
+        isFlutter: isFlutter,
+      ),
+    );
+
+    test('overrides the package with its path', () {
+      final pubspec = parse(isFlutter: false);
+      for (final dependencies in [
+        pubspec.dependencies,
+        pubspec.dependencyOverrides,
+      ]) {
+        expect(
+          dependencies['dio'],
+          isA<PathDependency>().having((d) => d.path, 'path', '/packages/dio'),
+        );
+      }
+      expect(pubspec.dependencies, isNot(contains('flutter')));
+    });
+
+    test('depends on Flutter for Flutter packages', () {
+      expect(
+        parse(isFlutter: true).dependencies['flutter'],
+        isA<SdkDependency>(),
+      );
     });
   });
 }

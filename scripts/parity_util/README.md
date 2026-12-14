@@ -46,3 +46,4 @@ Baseline git worktrees, baseline JSON outputs, and the shallow `dart-lang/ecosys
 Targets are configured in [`targets.json`](targets.json) under `suites`:
 - `popular`: 10 popular pub.dev package version pairs
 - `ecosystem`: `firehose`, `dart_flutter_team_lints`, and `firehose` test_data fixtures
+- `extended`: 27 further version pairs across 22 popular packages (several packages with multiple pairs, including major version bumps), focused on generics- and inheritance-heavy APIs

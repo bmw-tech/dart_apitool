@@ -39,7 +39,7 @@ final class CompareCommand extends Command<int> {
         abbr: 's',
         defaultsTo: 'popular',
         help:
-            'Target suite from targets.json to run (popular, ecosystem, all).',
+            'Target suite from targets.json to run (popular, ecosystem, extended, all).',
       )
       ..addMultiOption(
         'targets',
