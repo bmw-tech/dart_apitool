@@ -221,12 +221,15 @@ class PackageApiDiffer {
       // we treat the new interface as required if it is and we do not ignore the requiredness of interfaces
       final treatNewInterfaceAsRequired =
           newInterface.isRequired && !options.doIgnoreRequiredness;
+      final canMembersBeOverridden =
+          oldInterface.canMembersBeOverridden && !options.doIgnoreRequiredness;
       final changes = [
         ..._calculateExecutablesDiff(
           oldInterface.executableDeclarations,
           newInterface.executableDeclarations,
           context,
           isInterfaceRequired: treatNewInterfaceAsRequired,
+          canMembersBeOverridden: canMembersBeOverridden,
           isExperimental: isExperimental,
           typeHierarchy: typeHierarchy,
         ),
@@ -305,6 +308,7 @@ class PackageApiDiffer {
     List<ExecutableDeclaration> newExecutables,
     Stack<Declaration> context, {
     bool? isInterfaceRequired,
+    bool? canMembersBeOverridden,
     required bool isExperimental,
     required TypeHierarchy typeHierarchy,
   }) {
@@ -325,6 +329,7 @@ class PackageApiDiffer {
           newEx,
           context,
           isInterfaceRequired: isInterfaceRequired,
+          canMembersBeOverridden: canMembersBeOverridden,
           isExperimental: newEx.isExperimental || isExperimental,
           typeHierarchy: typeHierarchy,
         ),
@@ -375,19 +380,23 @@ class PackageApiDiffer {
     ExecutableDeclaration newExecutable,
     Stack<Declaration> context, {
     bool? isInterfaceRequired,
+    bool? canMembersBeOverridden,
     required bool isExperimental,
     required TypeHierarchy typeHierarchy,
   }) {
     return _executeInContext(context, newExecutable, (context) {
+      final isInstanceMethod =
+          !newExecutable.isStatic &&
+          newExecutable.type != ExecutableType.constructor;
       final changes = [
         ..._calculateParametersDiff(
           oldExecutable.parameters,
           newExecutable.parameters,
           context,
           isInterfaceRequired:
-              (isInterfaceRequired ?? false) &&
-              !newExecutable.isStatic &&
-              newExecutable.type != ExecutableType.constructor,
+              (isInterfaceRequired ?? false) && isInstanceMethod,
+          isOverridableMethod:
+              (canMembersBeOverridden ?? false) && isInstanceMethod,
           isExperimental: isExperimental,
           typeHierarchy: typeHierarchy,
         ),
@@ -568,6 +577,7 @@ class PackageApiDiffer {
     List<ExecutableParameterDeclaration> newParameters,
     Stack<Declaration> context, {
     bool? isInterfaceRequired,
+    bool? isOverridableMethod,
     required bool isExperimental,
     required TypeHierarchy typeHierarchy,
   }) {
@@ -612,18 +622,25 @@ class PackageApiDiffer {
         ),
       );
     }
+    final isRequiredInterface = isInterfaceRequired ?? false;
+    final isOverridable = isOverridableMethod ?? false;
     for (final addedParameter in newParametersCopy) {
+      final suffix = isRequiredInterface
+          ? ' (required)'
+          : (isOverridable && !addedParameter.isRequired)
+          ? ' (overridable)'
+          : '';
       changes.add(
         ApiChange(
           changeCode: ApiChangeCode.ce02,
           affectedDeclaration: context.top(),
           contextTrace: _contextTraceFromStack(context),
-          type: (isInterfaceRequired ?? false) || addedParameter.isRequired
+          type:
+              isRequiredInterface || isOverridable || addedParameter.isRequired
               ? ApiChangeType.addBreaking
               : ApiChangeType.addCompatibleMinor,
           isExperimental: isExperimental,
-          changeDescription:
-              'Parameter "${addedParameter.name}" added${(isInterfaceRequired ?? false) ? ' (required)' : ''}',
+          changeDescription: 'Parameter "${addedParameter.name}" added$suffix',
         ),
       );
     }

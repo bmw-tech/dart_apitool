@@ -37,6 +37,13 @@ sealed class InterfaceDeclaration
     /// determines if this declaration is abstract
     required bool isAbstract,
 
+    /// determines if this declaration is final
+    @Default(false) bool isFinal,
+
+    /// determines if this declaration kind allows external subtyping
+    /// (true for classes and mixins; false for enums, extensions, and extension types)
+    @Default(true) bool allowsSubtyping,
+
     /// usages of this interface
     required Set<TypeUsage> typeUsages,
 
@@ -73,4 +80,8 @@ sealed class InterfaceDeclaration
       isAbstract &&
       !isSealed &&
       typeUsages.any((tu) => tu.kind == TypeUsageKind.input);
+
+  /// determines if instance members of this interface can be overridden by
+  /// external consumers (true for non-final, non-sealed classes and mixins)
+  bool get canMembersBeOverridden => allowsSubtyping && !isSealed && !isFinal;
 }

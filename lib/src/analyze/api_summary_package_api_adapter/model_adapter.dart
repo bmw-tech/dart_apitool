@@ -62,35 +62,41 @@ final class _ApiSummaryModelAdapter {
     }
 
     for (final library in summary.libraries) {
-      for (final declaration in [
-        ...library.classes,
-        ...library.enums,
-        ...library.mixins,
+      for (final (declarations, isEnum) in [
+        (library.classes, false),
+        (library.enums, true),
+        (library.mixins, false),
       ]) {
-        final declarationLibraryUri = _declarationLibraryUri(
-          declaration,
-          library.uri,
-        );
-        final relativePath = _relativePathFromLibraryUri(declarationLibraryUri);
-        final key = _DeclarationKey(
-          name: declaration.name,
-          libraryUri: declarationLibraryUri,
-        );
-        final draft = _adaptClassLikeDeclaration(
-          declaration: declaration,
-          relativePath: relativePath,
-          libraryUri: declarationLibraryUri,
-          entryPoints: _entryPointsForDeclaration(
+        for (final declaration in declarations) {
+          final declarationLibraryUri = _declarationLibraryUri(
             declaration,
-            library,
-            hasSinglePublicEntrypoint: hasSinglePublicEntrypoint,
-          ),
-          typeHierarchy: typeHierarchy,
-        );
-        if (declaration.status == api_summary.ApiDeclarationStatus.referenced) {
-          continue;
+            library.uri,
+          );
+          final relativePath = _relativePathFromLibraryUri(
+            declarationLibraryUri,
+          );
+          final key = _DeclarationKey(
+            name: declaration.name,
+            libraryUri: declarationLibraryUri,
+          );
+          final draft = _adaptClassLikeDeclaration(
+            declaration: declaration,
+            isEnum: isEnum,
+            relativePath: relativePath,
+            libraryUri: declarationLibraryUri,
+            entryPoints: _entryPointsForDeclaration(
+              declaration,
+              library,
+              hasSinglePublicEntrypoint: hasSinglePublicEntrypoint,
+            ),
+            typeHierarchy: typeHierarchy,
+          );
+          if (declaration.status ==
+              api_summary.ApiDeclarationStatus.referenced) {
+            continue;
+          }
+          _addInterfaceDraft(interfaceDrafts, key, draft);
         }
-        _addInterfaceDraft(interfaceDrafts, key, draft);
       }
 
       for (final declaration in library.extensions) {
@@ -629,6 +635,7 @@ final class _ApiSummaryModelAdapter {
 
   _InterfaceDraft _adaptClassLikeDeclaration({
     required api_summary.ApiClass declaration,
+    required bool isEnum,
     required String relativePath,
     required String libraryUri,
     required Set<String> entryPoints,
@@ -670,6 +677,10 @@ final class _ApiSummaryModelAdapter {
       isAbstract: declaration.modifiers.contains(
         api_summary.ApiClassModifier.isAbstract,
       ),
+      isFinal: declaration.modifiers.contains(
+        api_summary.ApiClassModifier.isFinal,
+      ),
+      allowsSubtyping: !isEnum,
       typeParameterNames: _typeParameterNames(declaration.typeParameters),
       superTypeNames: superTypes.map(_renderType).toSet(),
       executableDeclarations: members.executables,
@@ -718,6 +729,8 @@ final class _ApiSummaryModelAdapter {
       isExperimental: declaration.isExperimental,
       isSealed: false,
       isAbstract: false,
+      isFinal: false,
+      allowsSubtyping: false,
       typeParameterNames: _typeParameterNames(declaration.typeParameters),
       superTypeNames: const {},
       executableDeclarations: members.executables,
@@ -769,6 +782,8 @@ final class _ApiSummaryModelAdapter {
       isExperimental: declaration.isExperimental,
       isSealed: false,
       isAbstract: false,
+      isFinal: false,
+      allowsSubtyping: false,
       typeParameterNames: _typeParameterNames(declaration.typeParameters),
       superTypeNames: baseTypes.map(_renderType).toSet(),
       executableDeclarations: members.executables,

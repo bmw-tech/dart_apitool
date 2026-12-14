@@ -36,6 +36,8 @@ void main() {
       expect(exitCode, 0);
     }, timeout: integrationTestTimeout);
     test('diffing grpc 3.2.2 to 3.2.3', () async {
+      // grpc 3.2.3 adds an optional parameter to serveStream_ on non-final
+      // classes ConnectionServer and Server, which is breaking by default.
       final exitCode = await runner.run([
         'diff',
         '--old',
@@ -43,7 +45,17 @@ void main() {
         '--new',
         'pub://grpc/3.2.3',
       ]);
-      expect(exitCode, 0);
+      expect(exitCode, -1);
+
+      final ignoredExitCode = await runner.run([
+        'diff',
+        '--old',
+        'pub://grpc/3.2.2',
+        '--new',
+        'pub://grpc/3.2.3',
+        '--ignore-requiredness',
+      ]);
+      expect(ignoredExitCode, 0);
     }, timeout: integrationTestTimeout);
     test('diffing cloud_firestore 4.3.1 to 4.3.2 works', () async {
       // just some random package for testing the diff command for pub refs

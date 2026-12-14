@@ -29,6 +29,13 @@ mixin _$InterfaceDeclaration {
   /// determines if this declaration is abstract
   bool get isAbstract;
 
+  /// determines if this declaration is final
+  bool get isFinal;
+
+  /// determines if this declaration kind allows external subtyping
+  /// (true for classes and mixins; false for enums, extensions, and extension types)
+  bool get allowsSubtyping;
+
   /// usages of this interface
   Set<TypeUsage> get typeUsages;
 
@@ -72,6 +79,9 @@ mixin _$InterfaceDeclaration {
                 other.isSealed == isSealed) &&
             (identical(other.isAbstract, isAbstract) ||
                 other.isAbstract == isAbstract) &&
+            (identical(other.isFinal, isFinal) || other.isFinal == isFinal) &&
+            (identical(other.allowsSubtyping, allowsSubtyping) ||
+                other.allowsSubtyping == allowsSubtyping) &&
             const DeepCollectionEquality()
                 .equals(other.typeUsages, typeUsages) &&
             const DeepCollectionEquality()
@@ -96,6 +106,8 @@ mixin _$InterfaceDeclaration {
       isExperimental,
       isSealed,
       isAbstract,
+      isFinal,
+      allowsSubtyping,
       const DeepCollectionEquality().hash(typeUsages),
       const DeepCollectionEquality().hash(typeParameterNames),
       const DeepCollectionEquality().hash(superTypeNames),
@@ -106,7 +118,7 @@ mixin _$InterfaceDeclaration {
 
   @override
   String toString() {
-    return 'InterfaceDeclaration(name: $name, isDeprecated: $isDeprecated, isExperimental: $isExperimental, isSealed: $isSealed, isAbstract: $isAbstract, typeUsages: $typeUsages, typeParameterNames: $typeParameterNames, superTypeNames: $superTypeNames, executableDeclarations: $executableDeclarations, fieldDeclarations: $fieldDeclarations, entryPoints: $entryPoints, relativePath: $relativePath)';
+    return 'InterfaceDeclaration(name: $name, isDeprecated: $isDeprecated, isExperimental: $isExperimental, isSealed: $isSealed, isAbstract: $isAbstract, isFinal: $isFinal, allowsSubtyping: $allowsSubtyping, typeUsages: $typeUsages, typeParameterNames: $typeParameterNames, superTypeNames: $superTypeNames, executableDeclarations: $executableDeclarations, fieldDeclarations: $fieldDeclarations, entryPoints: $entryPoints, relativePath: $relativePath)';
   }
 }
 
@@ -122,6 +134,8 @@ abstract mixin class $InterfaceDeclarationCopyWith<$Res> {
       bool isExperimental,
       bool isSealed,
       bool isAbstract,
+      bool isFinal,
+      bool allowsSubtyping,
       Set<TypeUsage> typeUsages,
       List<String> typeParameterNames,
       Set<String> superTypeNames,
@@ -149,6 +163,8 @@ class _$InterfaceDeclarationCopyWithImpl<$Res>
     Object? isExperimental = null,
     Object? isSealed = null,
     Object? isAbstract = null,
+    Object? isFinal = null,
+    Object? allowsSubtyping = null,
     Object? typeUsages = null,
     Object? typeParameterNames = null,
     Object? superTypeNames = null,
@@ -177,6 +193,14 @@ class _$InterfaceDeclarationCopyWithImpl<$Res>
       isAbstract: null == isAbstract
           ? _self.isAbstract
           : isAbstract // ignore: cast_nullable_to_non_nullable
+              as bool,
+      isFinal: null == isFinal
+          ? _self.isFinal
+          : isFinal // ignore: cast_nullable_to_non_nullable
+              as bool,
+      allowsSubtyping: null == allowsSubtyping
+          ? _self.allowsSubtyping
+          : allowsSubtyping // ignore: cast_nullable_to_non_nullable
               as bool,
       typeUsages: null == typeUsages
           ? _self.typeUsages
@@ -307,6 +331,8 @@ extension InterfaceDeclarationPatterns on InterfaceDeclaration {
             bool isExperimental,
             bool isSealed,
             bool isAbstract,
+            bool isFinal,
+            bool allowsSubtyping,
             Set<TypeUsage> typeUsages,
             List<String> typeParameterNames,
             Set<String> superTypeNames,
@@ -326,6 +352,8 @@ extension InterfaceDeclarationPatterns on InterfaceDeclaration {
             _that.isExperimental,
             _that.isSealed,
             _that.isAbstract,
+            _that.isFinal,
+            _that.allowsSubtyping,
             _that.typeUsages,
             _that.typeParameterNames,
             _that.superTypeNames,
@@ -359,6 +387,8 @@ extension InterfaceDeclarationPatterns on InterfaceDeclaration {
             bool isExperimental,
             bool isSealed,
             bool isAbstract,
+            bool isFinal,
+            bool allowsSubtyping,
             Set<TypeUsage> typeUsages,
             List<String> typeParameterNames,
             Set<String> superTypeNames,
@@ -377,6 +407,8 @@ extension InterfaceDeclarationPatterns on InterfaceDeclaration {
             _that.isExperimental,
             _that.isSealed,
             _that.isAbstract,
+            _that.isFinal,
+            _that.allowsSubtyping,
             _that.typeUsages,
             _that.typeParameterNames,
             _that.superTypeNames,
@@ -407,6 +439,8 @@ extension InterfaceDeclarationPatterns on InterfaceDeclaration {
             bool isExperimental,
             bool isSealed,
             bool isAbstract,
+            bool isFinal,
+            bool allowsSubtyping,
             Set<TypeUsage> typeUsages,
             List<String> typeParameterNames,
             Set<String> superTypeNames,
@@ -425,6 +459,8 @@ extension InterfaceDeclarationPatterns on InterfaceDeclaration {
             _that.isExperimental,
             _that.isSealed,
             _that.isAbstract,
+            _that.isFinal,
+            _that.allowsSubtyping,
             _that.typeUsages,
             _that.typeParameterNames,
             _that.superTypeNames,
@@ -448,6 +484,8 @@ class _InterfaceDeclaration extends InterfaceDeclaration
       required this.isExperimental,
       required this.isSealed,
       required this.isAbstract,
+      this.isFinal = false,
+      this.allowsSubtyping = true,
       required final Set<TypeUsage> typeUsages,
       required final List<String> typeParameterNames,
       required final Set<String> superTypeNames,
@@ -482,6 +520,17 @@ class _InterfaceDeclaration extends InterfaceDeclaration
   /// determines if this declaration is abstract
   @override
   final bool isAbstract;
+
+  /// determines if this declaration is final
+  @override
+  @JsonKey()
+  final bool isFinal;
+
+  /// determines if this declaration kind allows external subtyping
+  /// (true for classes and mixins; false for enums, extensions, and extension types)
+  @override
+  @JsonKey()
+  final bool allowsSubtyping;
 
   /// usages of this interface
   final Set<TypeUsage> _typeUsages;
@@ -581,6 +630,9 @@ class _InterfaceDeclaration extends InterfaceDeclaration
                 other.isSealed == isSealed) &&
             (identical(other.isAbstract, isAbstract) ||
                 other.isAbstract == isAbstract) &&
+            (identical(other.isFinal, isFinal) || other.isFinal == isFinal) &&
+            (identical(other.allowsSubtyping, allowsSubtyping) ||
+                other.allowsSubtyping == allowsSubtyping) &&
             const DeepCollectionEquality()
                 .equals(other._typeUsages, _typeUsages) &&
             const DeepCollectionEquality()
@@ -605,6 +657,8 @@ class _InterfaceDeclaration extends InterfaceDeclaration
       isExperimental,
       isSealed,
       isAbstract,
+      isFinal,
+      allowsSubtyping,
       const DeepCollectionEquality().hash(_typeUsages),
       const DeepCollectionEquality().hash(_typeParameterNames),
       const DeepCollectionEquality().hash(_superTypeNames),
@@ -615,7 +669,7 @@ class _InterfaceDeclaration extends InterfaceDeclaration
 
   @override
   String toString() {
-    return 'InterfaceDeclaration(name: $name, isDeprecated: $isDeprecated, isExperimental: $isExperimental, isSealed: $isSealed, isAbstract: $isAbstract, typeUsages: $typeUsages, typeParameterNames: $typeParameterNames, superTypeNames: $superTypeNames, executableDeclarations: $executableDeclarations, fieldDeclarations: $fieldDeclarations, entryPoints: $entryPoints, relativePath: $relativePath)';
+    return 'InterfaceDeclaration(name: $name, isDeprecated: $isDeprecated, isExperimental: $isExperimental, isSealed: $isSealed, isAbstract: $isAbstract, isFinal: $isFinal, allowsSubtyping: $allowsSubtyping, typeUsages: $typeUsages, typeParameterNames: $typeParameterNames, superTypeNames: $superTypeNames, executableDeclarations: $executableDeclarations, fieldDeclarations: $fieldDeclarations, entryPoints: $entryPoints, relativePath: $relativePath)';
   }
 }
 
@@ -633,6 +687,8 @@ abstract mixin class _$InterfaceDeclarationCopyWith<$Res>
       bool isExperimental,
       bool isSealed,
       bool isAbstract,
+      bool isFinal,
+      bool allowsSubtyping,
       Set<TypeUsage> typeUsages,
       List<String> typeParameterNames,
       Set<String> superTypeNames,
@@ -660,6 +716,8 @@ class __$InterfaceDeclarationCopyWithImpl<$Res>
     Object? isExperimental = null,
     Object? isSealed = null,
     Object? isAbstract = null,
+    Object? isFinal = null,
+    Object? allowsSubtyping = null,
     Object? typeUsages = null,
     Object? typeParameterNames = null,
     Object? superTypeNames = null,
@@ -688,6 +746,14 @@ class __$InterfaceDeclarationCopyWithImpl<$Res>
       isAbstract: null == isAbstract
           ? _self.isAbstract
           : isAbstract // ignore: cast_nullable_to_non_nullable
+              as bool,
+      isFinal: null == isFinal
+          ? _self.isFinal
+          : isFinal // ignore: cast_nullable_to_non_nullable
+              as bool,
+      allowsSubtyping: null == allowsSubtyping
+          ? _self.allowsSubtyping
+          : allowsSubtyping // ignore: cast_nullable_to_non_nullable
               as bool,
       typeUsages: null == typeUsages
           ? _self._typeUsages
